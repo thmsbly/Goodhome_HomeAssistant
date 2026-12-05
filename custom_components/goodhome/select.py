@@ -28,10 +28,10 @@ TARGET_MODES = {
     "manual": 70,            # Manual (recent firmware)
 }
 
-# Set by the radiator itself (schedule or presence detection): shown, but never
-# sent. GoodHome accepts the command and the radiator ignores it (seen on a real
-# radiator with 61; ESPHome_GoodHome also treats 60 and 61 as read-only).
-READ_ONLY_MODES = frozenset({"eco_auto_absence", "auto_comfort", "auto_eco", "auto_frost"})
+# Set by the radiator itself: shown, but never sent. 30 follows the presence
+# sensor; 4 is the schedule's energy-saving period at frost temperature.
+# (61 can be sent: a live radiator applied it, about 100 s later.)
+READ_ONLY_MODES = frozenset({"eco_auto_absence", "auto_frost"})
 
 # Reverse mapping, for reading
 TARGET_MODES_REVERSE = {v: k for k, v in TARGET_MODES.items()}

@@ -19,7 +19,7 @@ A complete Home Assistant integration for **GoodHome** connected radiators (a Ki
 ### Highlights
 - 🔐 Email/password login with automatic token refresh
 - 🚀 HTTP 304 Not Modified cache for faster polling
-- 🔄 Optimistic state with confirmation polling (40 s max)
+- 🔄 Optimistic state with confirmation polling (3 min max: the GoodHome cloud can take 1.5-2 min to report a change)
 - 🌐 Uses the official GoodHome cloud API
 - 🎯 Same mode codes and mode logic as the [ESPHome_GoodHome](https://github.com/Benichou34/ESPHome_GoodHome) project
 - 🇫🇷🇬🇧 Interface in English and French, following each user's Home Assistant language
@@ -173,12 +173,12 @@ data:
 | Forced eco | `forced_eco` | 10 | Forced eco, then back to auto |
 | Short absence | `short_absence` | 12 | Short absence (overrideTime) |
 | **Auto eco (absence)** | `eco_auto_absence` | **30** | **Automatic eco after 20+ min without presence** ² |
-| Auto comfort | `auto_comfort` | 60 | Auto mode, presence period ² |
-| Auto eco | `auto_eco` | 61 | Auto mode, absence period ² |
+| Auto comfort | `auto_comfort` | 60 | Auto mode, presence period |
+| Auto eco | `auto_eco` | 61 | Auto mode, absence period |
 | Auto frost protection | `auto_frost` | 4 | Auto mode, energy-saving period at the frost protection temperature ² |
 | Manual | `manual` | 70 | Manual mode (recent firmware) |
 
-² Set by the radiator itself, from its schedule or its presence sensor: these modes show up in the selector, but cannot be selected (GoodHome accepts the command, and the radiator ignores it). To hand a radiator back to its schedule, pick `default` or set the thermostat to **Auto**. Mode 4 is the schedule's energy-saving period at the frost protection temperature (the GoodHome app shows "Energy-saving period"); the thermostat shows it as **Auto** with the **Eco** preset and `eco_reason: schedule`.
+² Set by the radiator itself, from its presence sensor (30) or its schedule (4): these modes show up in the selector, but cannot be selected. To hand a radiator back to its schedule, pick `default` or set the thermostat to **Auto**. Mode 4 is the schedule's energy-saving period at the frost protection temperature (the GoodHome app shows "Energy-saving period"); the thermostat shows it as **Auto** with the **Eco** preset and `eco_reason: schedule`.
 
 ⚠️ Up to version 1.0.0, the options were French labels (`Forcé Confort`…). Automations that use them must switch to the identifiers above.
 
@@ -254,7 +254,7 @@ Its entities become unavailable. To remove it from Home Assistant: device page �
 No need to delete the integration: Home Assistant shows a **Reauthentication required** notification. Click **Reconfigure** in **Settings** → **Devices & services**, enter the new password, and the integration reconnects, keeping your entities and their settings.
 
 ### Changes are not applied
-- The integration shows changes optimistically, then confirms them by polling (40 seconds max)
+- The integration shows changes optimistically, then confirms them by polling (3 minutes max). The GoodHome cloud often takes 1.5-2 minutes to report a change: wait a little before trying again
 - Check that your radiators are connected
 
 ### Reporting a problem

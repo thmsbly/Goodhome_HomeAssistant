@@ -318,7 +318,7 @@ async def test_select_rejects_old_french_labels(hass: HomeAssistant, loaded: Fak
 
 @pytest.mark.parametrize(
     ("option", "value"),
-    [("auto_frost", 4), ("eco_auto_absence", 30), ("auto_comfort", 60), ("auto_eco", 61)],
+    [("auto_frost", 4), ("eco_auto_absence", 30)],
 )
 async def test_select_shows_radiator_modes_but_does_not_send_them(
     hass: HomeAssistant, loaded: FakeGoodHomeAPI, option, value
@@ -335,6 +335,25 @@ async def test_select_shows_radiator_modes_but_does_not_send_them(
         await call(hass, "select", "select_option", select, option=option)
     loaded.set_parameter.assert_not_called()
     assert hass.states.get(select).state == "forced_comfort"
+
+
+@pytest.mark.parametrize(("option", "value"), [("auto_comfort", 60), ("auto_eco", 61)])
+async def test_select_sends_schedule_modes(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, option, value
+) -> None:
+    """A live radiator applied 61, about 100 s after the command."""
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    await call(hass, "select", "select_option", select, option=option)
+    loaded.set_parameter.assert_called_once_with("d1", "targetMode", value)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def test_confirmation_waits_for_a_slow_cloud() -> None:
+    """Live radiators took 96-108 s to report a command: wait longer than that."""
+    from custom_components.goodhome.const import POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
+
+    assert POLLING_INTERVAL * POLLING_MAX_ATTEMPTS >= 150
+    assert POLLING_INTERVAL >= 10  # HA does not refresh more often on request
 
 
 async def test_select_unknown_mode_is_unknown(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
