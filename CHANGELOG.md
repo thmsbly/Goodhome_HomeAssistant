@@ -46,6 +46,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - 🐛 The `goodhome.identify_device` service only existed with the YAML configuration; it is now available with UI configuration and reports errors
 - 🐛 The "self-learning improving" sensor had no proper name (it was named like the radiator); binary sensor names are translated
 - 🐛 Power consumption is "unknown" instead of 0 W when the radiator's power is not known (set it in the options)
+- 🐛 Picking `auto_comfort` during an eco period of the schedule (or `auto_eco` during a comfort period) was never confirmed. The radiator goes back to its schedule but reports the current period (61 instead of 60). Any schedule mode now confirms them, so the selector shows what the radiator reports instead of waiting 3 minutes and logging a warning
 - 🐛 The same account could be added twice with a different email case (`Me@x.com` / `me@x.com`)
 - 🐛 The mode selector stayed available when its radiator was offline
 - 🐛 Mode 0 ("default") is no longer shown as Off: the thermostat shows Auto or Heat depending on manual mode

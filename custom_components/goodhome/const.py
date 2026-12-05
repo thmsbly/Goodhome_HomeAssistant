@@ -13,6 +13,12 @@ MAX_SHORT_ABSENCE = timedelta(days=3)
 DEFAULT_SHORT_ABSENCE = timedelta(hours=8)
 MAX_LONG_ABSENCE = timedelta(days=365)
 
+# targetMode values of a radiator following its schedule; the period decides
+# which one it reports: 60 comfort, 61 eco, 4 eco at frost temperature,
+# 30 eco after no presence. Sending 60 during an eco period: a live radiator
+# went back to its schedule and reported 61.
+SCHEDULE_TARGET_MODES = frozenset({4, 30, 60, 61})
+
 # Confirmation polling
 # Matches HA's minimum delay between two requested refreshes (10 s):
 # at 5 s, every other check read the same data again.

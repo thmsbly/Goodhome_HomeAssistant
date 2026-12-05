@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.goodhome.climate import GoodHomeClimate
-from custom_components.goodhome.select import TARGET_MODE_OPTIONS, TARGET_MODES
+from custom_components.goodhome.select import TARGET_MODE_OPTIONS, TARGET_MODES, TARGET_MODES_REVERSE
 
 from .conftest import DOMAIN, FakeGoodHomeAPI, setup_entry
 
@@ -505,6 +505,36 @@ async def test_select_sends_schedule_modes(
     await call(hass, "select", "select_option", select, option=option)
     loaded.set_parameter.assert_called_once_with("d1", "targetMode", value)
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize(
+    ("option", "reported", "confirmed"),
+    [
+        ("auto_comfort", 61, True),  # live: 60 sent in an eco period, the radiator reported 61
+        ("auto_eco", 60, True),
+        ("auto_comfort", 4, True),
+        ("auto_comfort", 5, False),  # still in its absence
+        ("manual_eco", 61, False),
+    ],
+)
+async def test_select_schedule_mode_confirmed_by_any_schedule_period(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, caplog, option, reported, confirmed
+) -> None:
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    state = loaded.devices[0]["state"]
+    state["targetMode"] = 5
+    await refresh(hass)
+
+    def apply(device_id, key, value):
+        state["targetMode"] = reported
+        return True
+
+    loaded.set_parameter.side_effect = apply
+    await call(hass, "select", "select_option", select, option=option)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert ("not confirmed" in caplog.text) is not confirmed
+    assert hass.states.get(select).state == TARGET_MODES_REVERSE[reported]
 
 
 def test_confirmation_waits_for_a_slow_cloud() -> None:
