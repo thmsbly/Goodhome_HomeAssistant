@@ -41,6 +41,26 @@ def read_cloud_time(value) -> datetime | None:
     return dt_util.as_utc(parsed.replace(tzinfo=None))
 
 
+def cloud_time_attribute(value) -> str | None:
+    """A cloud time as an attribute: local ISO time with its offset.
+
+    None when unset: the cloud sends 1970-01-01 for an end time never set.
+    """
+    moment = read_cloud_time(value)
+    if moment is None or moment.year < 2000:
+        return None
+    return dt_util.as_local(moment).isoformat()
+
+
+def absence_end(state: dict) -> datetime | None:
+    """End of the radiator's current absence (short: overrideTime, long: holidayTimeout)."""
+    end_parameter = {12: "overrideTime", 5: "holidayTimeout"}.get(state.get("targetMode"))
+    if end_parameter is None:
+        return None
+    end = read_cloud_time(state.get(end_parameter))
+    return end if end is not None and end.year >= 2000 else None
+
+
 class GoodHomeConfirmMixin:
     """Confirm a command in the background, so service calls return at once.
 

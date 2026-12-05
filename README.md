@@ -99,6 +99,7 @@ A radiator added in the GoodHome app shows up on its own at the next refresh, wi
     - `self_learning_days`: learning progress (0-14)
     - `temperature_range`: `cold` / `medium` / `hot`
     - `temperature_color`: colour code for dashboards
+    - `override_time` / `holiday_timeout`: end of the last short / long absence, as a local time with its offset (e.g. `2026-12-05T20:20:16+01:00`), empty if never set
 
 Example: every radiator in short absence for 8 hours
 
@@ -135,6 +136,7 @@ Picking **Short absence** in the mode selector also lasts 8 hours. **Long absenc
 - `sensor.xxx_eco_temp` - Eco temperature ¹
 - `sensor.xxx_antifreeze_temp` - Frost protection temperature ¹
 - `sensor.xxx_self_learning_days` - Learning days (0-14, diagnostic)
+- `sensor.xxx_absence_end` - End of the current short or long absence (timestamp), empty when the radiator is not in an absence
 - `sensor.xxx_device_info` - Device information (diagnostic)
 
 ¹ Read-only duplicates of the `number` entities: disabled by default on new installs (can be enabled in the entity settings).

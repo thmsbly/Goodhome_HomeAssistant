@@ -12,7 +12,17 @@ from custom_components.goodhome.goodhome_api import GoodHomeConnectionError
 
 from .conftest import EMAIL, PASSWORD, FakeGoodHomeAPI, setup_entry
 
-SECRETS = [EMAIL, PASSWORD, "token-secret", "refresh-secret", "user-1", "AA:BB:CC:DD:EE:FF", "HomeWifi"]
+SECRETS = [
+    EMAIL,
+    PASSWORD,
+    "token-secret",
+    "refresh-secret",
+    "user-1",
+    "AA:BB:CC:DD:EE:FF",
+    "HomeWifi",
+    "hash-of-the-account",
+    "code-of-the-device",
+]
 
 
 async def test_diagnostics_contain_no_secrets(
