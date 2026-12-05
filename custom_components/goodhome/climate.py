@@ -29,6 +29,7 @@ from .const import (
     MAX_LONG_ABSENCE,
     MAX_SHORT_ABSENCE,
     MIN_SHORT_ABSENCE,
+    SCHEDULE_TARGET_MODES,
     SHORT_ABSENCE_MODE,
 )
 from .entity import (
@@ -44,9 +45,6 @@ _LOGGER = logging.getLogger(__name__)
 
 PRESET_MANUAL = "manual"
 PRESET_MODES = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
-
-# Schedule modes (used when the cloud does not send noprog)
-SCHEDULE_TARGET_MODES = (4, 30, 60, 61)
 
 # As in ESPHome_GoodHome: noprog (manual mode) picks between HEAT and AUTO,
 # targetMode 3 (frost protection) is OFF, and targetMode 0 hands back to the schedule.

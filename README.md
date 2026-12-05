@@ -193,7 +193,7 @@ data:
 | Auto frost protection | `auto_frost` | 4 | Auto mode, energy-saving period at the frost protection temperature ² |
 | Manual | `manual` | 70 | Manual mode (recent firmware) |
 
-² Set by the radiator itself, from its presence sensor (30) or its schedule (4): these modes show up in the selector, but cannot be selected. To hand a radiator back to its schedule, pick `default` or set the thermostat to **Auto**. Mode 4 is the schedule's energy-saving period at the frost protection temperature (the GoodHome app shows "Energy-saving period"); the thermostat shows it as **Auto** with the **Eco** preset and `eco_reason: schedule`.
+² Set by the radiator itself, from its presence sensor (30) or its schedule (4): these modes show up in the selector, but cannot be selected. `auto_comfort` and `auto_eco` both hand the radiator back to its schedule, which then reports its current period: picking `auto_comfort` during an eco period shows `auto_eco`. To hand a radiator back to its schedule, pick `default` or set the thermostat to **Auto**. Mode 4 is the schedule's energy-saving period at the frost protection temperature (the GoodHome app shows "Energy-saving period"); the thermostat shows it as **Auto** with the **Eco** preset and `eco_reason: schedule`.
 
 ⚠️ Up to version 1.0.0, the options were French labels (`Forcé Confort`…). Automations that use them must switch to the identifiers above.
 

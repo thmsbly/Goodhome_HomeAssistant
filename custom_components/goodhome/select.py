@@ -6,7 +6,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from homeassistant.util import dt as dt_util
 
-from .const import DEFAULT_SHORT_ABSENCE, DOMAIN
+from .const import DEFAULT_SHORT_ABSENCE, DOMAIN, SCHEDULE_TARGET_MODES
 from .entity import (
     GoodHomeConfirmMixin,
     GoodHomeEntity,
@@ -40,6 +40,11 @@ TARGET_MODES = {
 # sensor; 4 is the schedule's energy-saving period at frost temperature.
 # (61 can be sent: a live radiator applied it, about 100 s later.)
 READ_ONLY_MODES = frozenset({"eco_auto_absence", "auto_frost"})
+
+# auto_comfort and auto_eco put the radiator back on its schedule, and the
+# schedule's current period decides what it reports: any schedule mode
+# confirms them.
+SCHEDULE_OPTIONS = frozenset({"auto_comfort", "auto_eco"})
 
 # Reverse mapping, for reading
 TARGET_MODES_REVERSE = {v: k for k, v in TARGET_MODES.items()}
@@ -156,9 +161,11 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
             self.async_write_ha_state()
             raise HomeAssistantError(f"GoodHome did not accept target mode {option}")
 
+        expected = SCHEDULE_TARGET_MODES if option in SCHEDULE_OPTIONS else {mode_value}
+
         def check():
             device = self._get_device()
-            return bool(device and device.get("state") and device["state"].get("targetMode") == mode_value)
+            return bool(device and device.get("state") and device["state"].get("targetMode") in expected)
 
         self._async_confirm_in_background(
             check, f"{self.entity_id} -> {option}", self._clear_optimistic_state
