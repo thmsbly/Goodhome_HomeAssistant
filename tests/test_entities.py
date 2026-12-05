@@ -161,7 +161,9 @@ async def test_climate_short_absence_for_a_duration(
     assert state.attributes["override_time"] == until
 
 
-@pytest.mark.parametrize("duration", [{"seconds": 30}, {"days": 8}, {"hours": 0}])
+@pytest.mark.parametrize(
+    "duration", [{"seconds": 30}, {"minutes": 59}, {"days": 3, "minutes": 1}, {"days": 8}, {"hours": 0}]
+)
 async def test_climate_short_absence_rejects_out_of_range(
     hass: HomeAssistant, loaded: FakeGoodHomeAPI, duration
 ) -> None:
@@ -169,6 +171,125 @@ async def test_climate_short_absence_rejects_out_of_range(
     with pytest.raises(Exception):
         await call(hass, DOMAIN, "set_short_absence", climate, duration=duration)
     loaded.set_parameters.assert_not_called()
+
+
+def _sent_end(loaded: FakeGoodHomeAPI, key: str):
+    from datetime import datetime, timezone
+
+    _, parameters = loaded.set_parameters.call_args.args
+    return datetime.strptime(parameters[key], "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("duration", [{"hours": 1}, {"days": 3}])
+async def test_climate_short_absence_limits_match_the_app(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, duration
+) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    await call(hass, DOMAIN, "set_short_absence", climate, duration=duration)
+    loaded.set_parameters.assert_called_once()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_climate_away_preset_is_an_8_hour_short_absence(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    before = dt_util.utcnow()
+    await call(hass, "climate", "set_preset_mode", climate, preset_mode="away")
+    _, parameters = loaded.set_parameters.call_args.args
+    assert parameters["targetMode"] == 12
+    assert timedelta(hours=8) - timedelta(seconds=1) <= _sent_end(loaded, "overrideTime") - before <= timedelta(hours=8, minutes=1)
+    loaded.set_mode.assert_not_called()  # never mode 5 without an end date
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_climate_long_absence_until_a_date(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    end_local = (dt_util.now() + timedelta(days=10)).replace(hour=18, minute=0, second=0, microsecond=0)
+    # Without a time zone: Home Assistant's
+    await call(hass, DOMAIN, "set_long_absence", climate, until=end_local.strftime("%Y-%m-%d %H:%M:%S"))
+
+    _, parameters = loaded.set_parameters.call_args.args
+    assert parameters["targetMode"] == 5
+    assert _sent_end(loaded, "holidayTimeout") == dt_util.as_utc(end_local)
+    assert hass.states.get(climate).attributes["preset_mode"] == "away"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize("days", [-1, 400])
+async def test_climate_long_absence_rejects_past_or_far_dates(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, days
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    with pytest.raises(Exception):
+        await call(hass, DOMAIN, "set_long_absence", climate, until=(dt_util.now() + timedelta(days=days)).isoformat())
+    loaded.set_parameters.assert_not_called()
+
+
+async def test_select_short_absence_lasts_8_hours(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    before = dt_util.utcnow()
+    await call(hass, "select", "select_option", select, option="short_absence")
+    _, parameters = loaded.set_parameters.call_args.args
+    assert parameters["targetMode"] == 12
+    assert timedelta(hours=8) - timedelta(seconds=1) <= _sent_end(loaded, "overrideTime") - before <= timedelta(hours=8, minutes=1)
+    loaded.set_parameter.assert_not_called()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_select_long_absence_needs_a_future_end(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    state = loaded.devices[0]["state"]
+
+    state["holidayTimeout"] = "2026-11-20T19:25:30.000Z"  # long past, as on live radiators
+    await refresh(hass)
+    with pytest.raises(HomeAssistantError, match="set_long_absence"):
+        await call(hass, "select", "select_option", select, option="long_absence")
+    loaded.set_parameter.assert_not_called()
+    assert hass.states.get(select).state == "forced_comfort"
+
+    # The cloud reports local time labelled "Z"
+    future = (dt_util.now() + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    state["holidayTimeout"] = future
+    await refresh(hass)
+    await call(hass, "select", "select_option", select, option="long_absence")
+    loaded.set_parameter.assert_called_once_with("d1", "targetMode", 5)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_cloud_times_are_local_labelled_utc(hass: HomeAssistant) -> None:
+    """Sent until 19:20Z, a Paris radiator reported 20:20Z: local time, labelled UTC."""
+    from datetime import datetime, timezone
+
+    from custom_components.goodhome.entity import cloud_time, read_cloud_time
+
+    await hass.config.async_set_time_zone("Europe/Paris")
+    sent = datetime(2026, 12, 5, 19, 20, 16, tzinfo=timezone.utc)
+    assert cloud_time(sent) == "2026-12-05T19:20:16.000Z"
+    assert read_cloud_time("2026-12-05T20:20:16.000Z") == sent
+    assert read_cloud_time("1970-01-01T00:00:00.000Z") is not None
+    assert read_cloud_time(None) is None
+    assert read_cloud_time("garbage") is None
 
 
 async def test_climate_short_absence_refused_by_cloud(

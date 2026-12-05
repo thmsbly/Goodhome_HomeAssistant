@@ -4,8 +4,16 @@ import logging
 from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import DOMAIN
-from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
+from homeassistant.util import dt as dt_util
+
+from .const import DEFAULT_SHORT_ABSENCE, DOMAIN
+from .entity import (
+    GoodHomeConfirmMixin,
+    GoodHomeEntity,
+    async_add_devices,
+    cloud_time,
+    read_cloud_time,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -115,6 +123,21 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
             )
 
         mode_value = TARGET_MODES[option]
+        # An absence needs an end time: sent alone, the mode kept the radiator's
+        # old end, often long past, and the absence ended at once.
+        parameters = {"targetMode": mode_value}
+        if option == "short_absence":
+            parameters = {
+                "overrideTime": cloud_time(dt_util.utcnow() + DEFAULT_SHORT_ABSENCE),
+                "targetMode": mode_value,
+            }
+        elif option == "long_absence":
+            device = self._get_device() or {}
+            end = read_cloud_time((device.get("state") or {}).get("holidayTimeout"))
+            if end is None or end <= dt_util.utcnow():
+                raise HomeAssistantError(
+                    "A long absence needs an end date: use the goodhome.set_long_absence action"
+                )
 
         # Optimistic state: show the change in the UI right away
         self._async_cancel_confirmation()
@@ -124,7 +147,10 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
 
         _LOGGER.debug("Setting target mode to %s (value: %s) for device %s", option, mode_value, self._device_id)
 
-        success = await self._api.set_parameter(self._device_id, "targetMode", mode_value)
+        if len(parameters) == 1:
+            success = await self._api.set_parameter(self._device_id, "targetMode", mode_value)
+        else:
+            success = await self._api.set_parameters(self._device_id, parameters)
         if not success:
             self._optimistic_state = None
             self.async_write_ha_state()
