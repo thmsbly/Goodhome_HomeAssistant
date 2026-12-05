@@ -39,6 +39,8 @@ DEVICES = [
             "fwVer": "1.2.3",
             "mac": "AA:BB:CC:DD:EE:FF",
             "ssid": "HomeWifi",
+            "userHash": "hash-of-the-account",
+            "codeId": "code-of-the-device",
         },
     },
     {

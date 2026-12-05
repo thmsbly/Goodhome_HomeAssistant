@@ -23,6 +23,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - 💾 Lighter database: extra attributes are no longer recorded in the history (still available in templates)
 - 🌐 The thermostat's "Manual" preset is translated
 - ➕ A radiator added in the GoodHome app shows up without reloading the integration; a radiator removed from the account can be deleted from its device page
+- 🕒 **Absence end** sensor (timestamp): when the current short or long absence ends
 - ⏱️ `goodhome.set_short_absence` action: short absence for a chosen time (1 hour to 3 days, as in the GoodHome app), e.g. 8 hours on every radiator at once
 - 🏖️ `goodhome.set_long_absence` action: long absence (holidays) until a date
 - 🔐 Re-login after a GoodHome password change: Home Assistant asks for the new password instead of requiring you to delete and re-add the integration (entities and settings kept)
@@ -30,7 +31,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Security
 - 🔒 Requests to GoodHome no longer follow HTTP redirects: the token and credentials can no longer be forwarded to another server
 - 🔒 The `goodhome.identify_device` service only sends the id of a known radiator to the cloud (before, an arbitrary value ended up in the request URL)
-- 🔒 Diagnostics hide the account id in the last error message
+- 🔒 Diagnostics hide the account id in the last error message, and the account hash (`userHash`) and device code (`codeId`) from the radiator data
 - 🔒 The access token can no longer appear in the logs or in diagnostics: some network errors copied the request headers into their message
 
 ### Fixed
@@ -62,6 +63,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - 🐛 Setting a temperature and then picking a mode within 3 s: the delayed temperature landed afterwards and undid the new mode. The thermostat, the mode selector and the manual mode switch now cancel each other's pending commands and display (the newest command wins), instead of showing a stale value for up to 40 s
 - 🐛 A slow GoodHome cloud could hold a command or a refresh for minutes (several chained requests, each waiting in line); each call now gives up after 30 s
 - 🐛 The thermostat's **Away** preset and the selector's **Short absence** / **Long absence** sent the mode without an end time: the radiator kept its old one, long past on live radiators, and the absence could end at once. Away and Short absence now last 8 hours; Long absence asks for `goodhome.set_long_absence` unless the radiator already has a future end date
+- 🐛 The `override_time` attribute showed the cloud's raw text, a local time labelled UTC: read as a date, it was 1 h off (2 h in summer). It is now a local time with its offset, empty when never set (1970); the long absence end shows in a new `holiday_timeout` attribute
 - 🐛 A radiator reported as `"0"` (string) by the cloud was shown online, and "self-learning improving" as on
 - 🐛 Mode 4 (energy-saving period of the schedule at the frost protection temperature) was unknown: the mode selector showed "unknown" and the thermostat "Manual". It is now `auto_frost` (read-only), and the thermostat shows Auto with the Eco preset
 - 🐛 Commands looked like they failed: the GoodHome cloud often takes 1.5-2 min to report a change, and the integration showed the old state again after 40 s, until the change showed up a minute later. Confirmation now waits up to 3 min (every 15 s instead of every 5 s: HA does not refresh more often than every 10 s on request)

@@ -158,7 +158,9 @@ async def test_climate_short_absence_for_a_duration(
     await hass.async_block_till_done(wait_background_tasks=True)
     state = hass.states.get(climate)
     assert state.attributes["preset_mode"] == "away"  # confirmed by the cloud
-    assert state.attributes["override_time"] == until
+    from custom_components.goodhome.entity import cloud_time_attribute
+
+    assert state.attributes["override_time"] == cloud_time_attribute(until)  # with its offset
 
 
 @pytest.mark.parametrize(
@@ -290,6 +292,42 @@ async def test_cloud_times_are_local_labelled_utc(hass: HomeAssistant) -> None:
     assert read_cloud_time("1970-01-01T00:00:00.000Z") is not None
     assert read_cloud_time(None) is None
     assert read_cloud_time("garbage") is None
+
+
+async def test_absence_end_times_shown_with_their_real_offset(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    """The cloud sends local time labelled UTC; HA shows it with the real offset."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    end_sensor = entity_id(hass, "sensor", "goodhome_d1_absence_end")
+    state = loaded.devices[0]["state"]
+
+    # Not in an absence; end times never set (1970)
+    state.update(overrideTime="1970-01-01T00:00:00.000Z", holidayTimeout="1970-01-01T00:00:00.000Z")
+    await refresh(hass)
+    assert hass.states.get(climate).attributes["override_time"] is None
+    assert hass.states.get(climate).attributes["holiday_timeout"] is None
+    assert hass.states.get(end_sensor).state == "unknown"
+
+    # Short absence: values seen on a live Paris radiator
+    state.update(targetMode=12, overrideTime="2026-12-05T20:20:16.000Z", holidayTimeout="2026-12-06T01:00:00.000Z")
+    await refresh(hass)
+    attrs = hass.states.get(climate).attributes
+    assert attrs["override_time"] == "2026-12-05T20:20:16+01:00"
+    assert attrs["holiday_timeout"] == "2026-12-06T01:00:00+01:00"
+    assert hass.states.get(end_sensor).state == "2026-12-05T19:20:16+00:00"
+    assert hass.states.get(end_sensor).attributes["device_class"] == "timestamp"
+
+    # Long absence: the end is holidayTimeout
+    state["targetMode"] = 5
+    await refresh(hass)
+    assert hass.states.get(end_sensor).state == "2026-12-06T00:00:00+00:00"
+
+    # Back on the schedule: no absence
+    state["targetMode"] = 61
+    await refresh(hass)
+    assert hass.states.get(end_sensor).state == "unknown"
 
 
 async def test_climate_short_absence_refused_by_cloud(

@@ -30,6 +30,9 @@ TO_REDACT = {
     "serialNumber",
     "latitude",
     "longitude",
+    # Account and device identifiers from the radiator state
+    "userHash",
+    "codeId",
     "lat",
     "lon",
 }

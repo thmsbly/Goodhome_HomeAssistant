@@ -106,6 +106,9 @@
             "name": "Learning period: 14 days"
           }
         }
+      },
+      "absence_end": {
+        "name": "Absence end"
       }
     },
     "binary_sensor": {

@@ -11,7 +11,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import CONF_POWER_OVERRIDES, DOMAIN
-from .entity import GoodHomeEntity, async_add_devices, rated_power_watts
+from .entity import (
+    GoodHomeEntity,
+    absence_end,
+    async_add_devices,
+    cloud_time_attribute,
+    rated_power_watts,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +40,8 @@ SENSORS = [
     ("device_info", "device_info", None, None, None, EntityCategory.DIAGNOSTIC),
     # 14-day self-learning period
     ("self_learning_days", "self_learning_days", "d", None, None, EntityCategory.DIAGNOSTIC),
+    # End of the current short or long absence (empty otherwise)
+    ("absence_end", "absence_end", None, SensorDeviceClass.TIMESTAMP, None, None),
 ]
 
 # Duplicates of the (adjustable) number entities: disabled on new installs
@@ -140,6 +148,8 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
             elif self._sensor_type == "self_learning_days":
                 # Auto-learning day counter (14-day learning period)
                 return state.get("selfLearningCountDay")
+            elif self._sensor_type == "absence_end":
+                return absence_end(state)
         return None
     
     @property
@@ -162,7 +172,7 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
                     "room_name": state.get("roomName"),
                     "fault_system": state.get("faultSystem"),
                     "window_timeout": state.get("windowTimeOut"),
-                    "override_time": state.get("overrideTime"),
+                    "override_time": cloud_time_attribute(state.get("overrideTime")),
                     "self_learning_days": state.get("selfLearningCountDay"),
                     "connected": device.get("connected", False),
                     "device_id": self._device_id,
@@ -180,7 +190,7 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
                 "self_learning_days": state.get("selfLearningCountDay"),
                 "antifreeze_temp": state.get("antifTemp"),
                 "override_temp": state.get("overrideTemp"),
-                "override_time": state.get("overrideTime"),
+                "override_time": cloud_time_attribute(state.get("overrideTime")),
                 "window_timeout": state.get("windowTimeOut"),
                 "fault_system": state.get("faultSystem"),
             }

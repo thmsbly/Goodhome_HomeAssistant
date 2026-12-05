@@ -106,6 +106,9 @@
             "name": "Période d'apprentissage : 14 jours"
           }
         }
+      },
+      "absence_end": {
+        "name": "Fin d'absence"
       }
     },
     "binary_sensor": {

@@ -37,6 +37,7 @@ from .entity import (
     as_bool,
     async_add_devices,
     cloud_time,
+    cloud_time_attribute,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -111,7 +112,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     _unrecorded_attributes = frozenset({
         "humidity", "window_open", "occupancy", "duty_cycle", "eco_temperature",
         "comfort_temperature", "antifreeze_temperature", "override_temperature",
-        "override_time", "self_learning", "self_learning_improve", "self_learning_days",
+        "override_time", "holiday_timeout", "self_learning", "self_learning_improve", "self_learning_days",
         "firmware_version", "hardware_version", "code_name", "room_name",
         "window_timeout", "fault_system", "temperature_range", "temperature_color",
     })
@@ -277,7 +278,9 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
                 "comfort_temperature": state.get("comfTemp"),
                 "antifreeze_temperature": state.get("antifTemp"),
                 "override_temperature": state.get("overrideTemp"),
-                "override_time": state.get("overrideTime"),
+                # Cloud times are local time labelled UTC: shown with their real offset
+                "override_time": cloud_time_attribute(state.get("overrideTime")),
+                "holiday_timeout": cloud_time_attribute(state.get("holidayTimeout")),
                 "self_learning": state.get("selfLearning"),
                 "self_learning_improve": state.get("selfLearningImprove"),
                 "self_learning_days": state.get("selfLearningCountDay"),
