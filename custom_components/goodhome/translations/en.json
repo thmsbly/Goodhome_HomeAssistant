@@ -182,11 +182,21 @@
     },
     "set_short_absence": {
       "name": "Set short absence",
-      "description": "Puts the radiator in short absence (eco) for a given time; it then goes back to its previous mode.",
+      "description": "Puts the radiator in short absence (eco) for a given time, 1 hour to 3 days as in the GoodHome app; it then goes back to its previous mode.",
       "fields": {
         "duration": {
           "name": "Duration",
-          "description": "How long the absence lasts (1 minute to 7 days)."
+          "description": "How long the absence lasts (1 hour to 3 days)."
+        }
+      }
+    },
+    "set_long_absence": {
+      "name": "Set long absence",
+      "description": "Puts the radiator in long absence (holidays) until a date; it then goes back to its previous mode.",
+      "fields": {
+        "until": {
+          "name": "Until",
+          "description": "When the absence ends (within a year)."
         }
       }
     }

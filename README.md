@@ -91,8 +91,9 @@ A radiator added in the GoodHome app shows up on its own at the next refresh, wi
     - **Off**: frost protection
   - `climate.turn_on` goes back to **Auto**, `climate.turn_off` switches to **Off**
   - Action shown: **Heating** while the radiator draws power (duty cycle > 0), otherwise **Idle**
-  - Presets (Comfort, Eco, Manual, Away)
-  - `goodhome.set_short_absence` action: short absence (eco) for a given time, 1 minute to 7 days; the radiator then goes back to its previous mode. The end time shows in the `override_time` attribute
+  - Presets (Comfort, Eco, Manual, Away). **Away** is a short absence of 8 hours
+  - `goodhome.set_short_absence` action: short absence (eco) for a given time, 1 hour to 3 days as in the GoodHome app; the radiator then goes back to its previous mode
+  - `goodhome.set_long_absence` action: long absence (holidays) until a date and time, within a year
   - Extra attributes:
     - `eco_reason`: `manual` / `absence` / `schedule` / `null`
     - `self_learning_days`: learning progress (0-14)
@@ -111,6 +112,18 @@ data:
   duration:
     hours: 8
 ```
+
+Example: holidays until 2 January, 18:00 (Home Assistant's time zone)
+
+```yaml
+action: goodhome.set_long_absence
+target:
+  entity_id: climate.salon
+data:
+  until: "2027-01-02 18:00:00"
+```
+
+Picking **Short absence** in the mode selector also lasts 8 hours. **Long absence** in the selector only works when the radiator already has a future end date (set in the GoodHome app or with `goodhome.set_long_absence`): otherwise it asks for that action.
 
 ### Sensors
 - `sensor.xxx_temperature` - Current temperature

@@ -5,6 +5,7 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable, Iterable
+from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
@@ -13,10 +14,31 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dis
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def cloud_time(moment: datetime) -> str:
+    """A time to send to the cloud: UTC, e.g. 2026-12-05T18:30:00.000Z."""
+    return dt_util.as_utc(moment).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def read_cloud_time(value) -> datetime | None:
+    """A time the cloud reports (overrideTime, holidayTimeout), in UTC.
+
+    The cloud labels local time as UTC: a short absence sent until 19:20Z
+    comes back as 20:20Z for a radiator in Paris. Read it as local time,
+    in Home Assistant's time zone.
+    """
+    if not isinstance(value, str) or not value:
+        return None
+    parsed = dt_util.parse_datetime(value.rstrip("Zz"))
+    if parsed is None:
+        return None
+    return dt_util.as_utc(parsed.replace(tzinfo=None))
 
 
 class GoodHomeConfirmMixin:

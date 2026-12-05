@@ -182,11 +182,21 @@
     },
     "set_short_absence": {
       "name": "Absence courte",
-      "description": "Met le radiateur en absence courte (éco) pour une durée donnée ; il revient ensuite à son mode précédent.",
+      "description": "Met le radiateur en absence courte (éco) pour une durée donnée, de 1 heure à 3 jours comme dans l'application GoodHome ; il revient ensuite à son mode précédent.",
       "fields": {
         "duration": {
           "name": "Durée",
-          "description": "Durée de l'absence (de 1 minute à 7 jours)."
+          "description": "Durée de l'absence (de 1 heure à 3 jours)."
+        }
+      }
+    },
+    "set_long_absence": {
+      "name": "Absence longue",
+      "description": "Met le radiateur en absence longue (vacances) jusqu'à une date ; il revient ensuite à son mode précédent.",
+      "fields": {
+        "until": {
+          "name": "Jusqu'au",
+          "description": "Fin de l'absence (dans moins d'un an)."
         }
       }
     }
