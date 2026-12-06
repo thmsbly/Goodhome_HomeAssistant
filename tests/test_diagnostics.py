@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import json
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.goodhome.diagnostics import async_get_config_entry_diagnostics
 from custom_components.goodhome.goodhome_api import GoodHomeConnectionError

@@ -1,0 +1,4 @@
+# Newest test kit, for the "Tests (latest HA)" job: it pins a recent Home
+# Assistant (2026.10.4) and needs Python 3.14. Dependabot keeps it current;
+# requirements_test.txt stays on an older Home Assistant on purpose.
+pytest-homeassistant-custom-component==0.13.375

@@ -3,3 +3,24 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+# Home Assistant 2024.11, the minimum version, runs on Python 3.12
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F",  # pyflakes and pycodestyle errors (ruff's defaults)
+    "W",                    # whitespace
+    "I",                    # import order
+    "B",                    # likely bugs
+    "UP",                   # newer Python syntax
+    "SIM",                  # simplifications
+    "ASYNC",                # blocking calls in async code
+    "RUF100",               # unused noqa comments
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components", "tests"]
+force-sort-within-sections = true
+combine-as-imports = true

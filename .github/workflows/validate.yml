@@ -24,6 +24,38 @@ jobs:
       - name: Run tests
         run: pytest
 
+  tests-latest:
+    # Same tests on the newest test kit, closer to the Home Assistant people
+    # run: catches deprecations and breaking changes months earlier
+    name: Tests (latest HA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: ci/latest/requirements.txt
+      - name: Install test dependencies
+        run: pip install -r ci/latest/requirements.txt
+      - name: Run tests
+        run: pytest
+
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ci/lint/requirements.txt
+      - name: Install ruff
+        run: pip install -r ci/lint/requirements.txt
+      - name: Run ruff
+        run: ruff check --output-format=github .
+
   hassfest:
     name: Hassfest
     runs-on: ubuntu-latest

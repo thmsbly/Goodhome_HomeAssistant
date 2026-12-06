@@ -85,7 +85,7 @@ async def test_login_rejected(status) -> None:
         await api.login()
 
 
-@pytest.mark.parametrize("error", [aiohttp.ClientConnectionError("down"), asyncio.TimeoutError()])
+@pytest.mark.parametrize("error", [aiohttp.ClientConnectionError("down"), TimeoutError()])
 async def test_login_unreachable(error) -> None:
     api = make_api({"/v1/auth/login": [error]})
     with pytest.raises(GoodHomeConnectionError):

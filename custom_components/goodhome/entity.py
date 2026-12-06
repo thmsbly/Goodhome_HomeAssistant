@@ -2,18 +2,25 @@
 from __future__ import annotations
 
 import asyncio
-import logging
-import re
 from collections.abc import Callable, Iterable
 from datetime import datetime
+import logging
+import re
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import (
+    CoordinatorEntity,
+    DataUpdateCoordinator,
+)
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
@@ -168,6 +175,21 @@ def as_bool(value) -> bool | None:
 
 def _version(value) -> str | None:
     return str(value) if value not in (None, "") else None
+
+
+@callback
+def async_get_radiator_device(
+    hass: HomeAssistant, entry_id: str, device_id: str
+) -> dr.DeviceEntry | None:
+    """The radiator's device in the registry, owned by this config entry."""
+    registry = dr.async_get(hass)
+    identifier = (DOMAIN, device_id)
+    # HA 2026.10 deprecates async_get_device (identifiers are only unique
+    # within a config entry; it stops working in 2027.8). Older versions
+    # don't have its replacement.
+    if hasattr(registry, "async_get_device_by_identifier"):
+        return registry.async_get_device_by_identifier(identifier, entry_id)
+    return registry.async_get_device(identifiers={identifier})
 
 
 def goodhome_device_info(device_id: str, name: str, state: dict | None) -> DeviceInfo:

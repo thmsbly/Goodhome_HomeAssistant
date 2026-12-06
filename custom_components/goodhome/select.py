@@ -3,10 +3,9 @@ import logging
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import HomeAssistantError
-
 from homeassistant.util import dt as dt_util
 
-from .const import DEFAULT_SHORT_ABSENCE, DOMAIN, SCHEDULE_TARGET_MODES
+from .const import DEFAULT_SHORT_ABSENCE, SCHEDULE_TARGET_MODES
 from .entity import (
     GoodHomeConfirmMixin,
     GoodHomeEntity,
@@ -81,7 +80,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntity):
     """Representation of a GoodHome Target Mode Select."""
-    
+
     _attr_icon = "mdi:target"
     _attr_has_entity_name = True
     _attr_translation_key = "target_mode"
@@ -92,7 +91,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         "target_temp", "eco_temp", "comfort_temp", "antifreeze_temp", "override_temp",
         "manual_mode", "self_learning", "occupancy_status",
     })
-    
+
     def __init__(self, coordinator, api, device):
         """Initialize the select entity."""
         super().__init__(coordinator, device)
@@ -100,15 +99,15 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         self._attr_unique_id = f"goodhome_target_mode_{device['id']}"
         self._attr_options = TARGET_MODE_OPTIONS
         self._optimistic_state = None
-    
-    
+
+
     @property
     def current_option(self):
         """Return the current selected option."""
         # Use the optimistic state while a command is pending
         if self._optimistic_state is not None:
             return self._optimistic_state
-        
+
         # Otherwise, read the cloud state
         device = self._get_device()
         if device and device.get("state"):
@@ -116,7 +115,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
             # Unknown mode: report unknown rather than a made-up mode
             return TARGET_MODES_REVERSE.get(target_mode)
         return None
-    
+
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
         if option not in TARGET_MODES:
@@ -183,7 +182,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         if device and device.get("state"):
             state = device["state"]
             target_mode = state.get("targetMode")
-            
+
             return {
                 "target_mode_value": target_mode,
                 "target_temp": state.get("targetTemp"),

@@ -1,18 +1,17 @@
 """Shared fixtures: a fake GoodHome cloud and a configured entry."""
 from __future__ import annotations
 
-import copy
 from collections.abc import Generator
+import copy
 from unittest.mock import AsyncMock, patch
-
-import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 # Imported here so patch() finds the module even when a single test file runs
-import custom_components.goodhome  # noqa: F401
+import custom_components.goodhome
 import custom_components.goodhome.config_flow  # noqa: F401
 
 DOMAIN = "goodhome"

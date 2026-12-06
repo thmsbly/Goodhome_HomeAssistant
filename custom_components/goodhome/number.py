@@ -5,7 +5,6 @@ from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import DOMAIN
 from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +37,7 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
     # Kept in the state (templates) but out of the history: the database
     # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({"parameter", "target_temp", "current_temp", "description"})
-    
+
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
         """Initialize the number."""
         super().__init__(coordinator, device)
@@ -51,28 +50,28 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
         self._attr_mode = NumberMode.BOX
         self._attr_native_step = 0.5
-        
+
         # Same limits for every setpoint: 7-30 °C
         self._attr_native_min_value = 7.0
         self._attr_native_max_value = 30.0
-        
+
         self._optimistic_value = None
-        
-    
-    
+
+
+
     @property
     def native_value(self):
         """Return the current value."""
         # Use the optimistic value while a command is pending
         if self._optimistic_value is not None:
             return self._optimistic_value
-        
+
         device = self._get_device()
         if device and device.get("state"):
             state = device["state"]
             return state.get(self._parameter_name)
         return None
-    
+
     async def async_set_native_value(self, value: float) -> None:
         """Set new temperature value."""
         # HA checks min/max but not the step: 19.25 would be sent as 19.2
@@ -115,7 +114,7 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
                 "target_temp": state.get("targetTemp"),
                 "current_temp": state.get("currentTemp"),
             }
-            
+
             # Context for the user
             if self._parameter_name == "comfTemp":
                 attrs["description"] = "Setpoint in comfort mode"
@@ -123,6 +122,6 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
                 attrs["description"] = "Setpoint in energy-saving mode"
             elif self._parameter_name == "antifTemp":
                 attrs["description"] = "Setpoint in frost protection mode (Off)"
-                
+
             return attrs
         return {}

@@ -3,10 +3,8 @@ import logging
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import DOMAIN
 from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,7 +40,7 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
     _unrecorded_attributes = frozenset({
         "window_timeout_minutes", "self_learning_improve", "self_learning_days", "description",
     })
-    
+
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
         """Initialize the switch."""
         super().__init__(coordinator, device)
@@ -57,19 +55,19 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
         # No assumed_state, to get a real toggle (like Hue)
         # The optimistic state is handled separately
         self._optimistic_state = None  # Temporary local state
-        
-    
-    
+
+
+
     @property
     def is_on(self):
         """Return true if the switch is on."""
         # Use the optimistic state after a recent command
         if self._optimistic_state is not None:
             return self._optimistic_state
-        
+
         # Otherwise, use the cloud state
         return self._api_value() is True
-    
+
     async def async_turn_on(self, **kwargs):
         """Turn the switch on."""
         await self._async_set_state(True)
@@ -119,7 +117,7 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
         if device and device.get("state"):
             state = device["state"]
             attrs = {}
-            
+
             # Context for the user, per switch
             if self._parameter_name == "window":
                 attrs["window_timeout_minutes"] = state.get("windowTimeOut")
@@ -132,6 +130,6 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
                 attrs["description"] = "Enable/disable auto-learning mode (requires occupancyStatus enabled)"
             elif self._parameter_name == "noprog":
                 attrs["description"] = "Manual mode (on) or Auto mode with scheduling (off)"
-                
+
             return attrs
         return {}

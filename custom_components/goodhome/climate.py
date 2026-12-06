@@ -1,30 +1,27 @@
 """GoodHome Climate Platform."""
-import logging
 import asyncio
 from datetime import timedelta
-
-import voluptuous as vol
+import logging
 
 from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
+    PRESET_AWAY,
+    PRESET_COMFORT,
+    PRESET_ECO,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
     HVACMode,
-    PRESET_AWAY,
-    PRESET_COMFORT,
-    PRESET_ECO,
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.util import dt as dt_util
+import voluptuous as vol
 
 from .const import (
     DEBOUNCE_DELAY,
     DEFAULT_SHORT_ABSENCE,
-    DOMAIN,
     LONG_ABSENCE_MODE,
     MAX_LONG_ABSENCE,
     MAX_SHORT_ABSENCE,
@@ -114,7 +111,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         "firmware_version", "hardware_version", "code_name", "room_name",
         "window_timeout", "fault_system", "temperature_range", "temperature_color",
     })
-    
+
     # Home Assistant 2026.12 renamed the temperature members to native_*, and
     # drops the old names in 2027.11. Both are set: a class that provides the
     # native names gets no deprecation warning, and older versions (down to the
@@ -132,7 +129,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     _attr_min_temp = 7
     _attr_max_temp = 30
     _attr_target_temperature_step = 0.5
-    
+
     def __init__(self, coordinator, api, device):
         """Initialize the climate device."""
         super().__init__(coordinator, device)
@@ -143,9 +140,9 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         self._pending_temperature = None
         self._pending_hvac_mode = None
         self._pending_preset_mode = None
-        
-    
-    
+
+
+
     @property
     def native_current_temperature(self):
         """Return the current temperature."""
@@ -155,7 +152,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         return None
 
     current_temperature = native_current_temperature  # before HA 2026.12
-    
+
     @property
     def current_humidity(self):
         """Return the current humidity."""
@@ -165,7 +162,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             if humidity is not None:
                 return humidity
         return None
-    
+
     @property
     def native_target_temperature(self):
         """Return the temperature we try to reach."""
@@ -179,14 +176,14 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         return None
 
     target_temperature = native_target_temperature  # before HA 2026.12
-    
+
     @property
     def hvac_mode(self):
         """Return hvac operation ie. heat, cool mode."""
         # Show a pending mode right away
         if self._pending_hvac_mode is not None:
             return self._pending_hvac_mode
-        
+
         return self._device_hvac_mode() or HVACMode.HEAT
 
     def _device_hvac_mode(self) -> HVACMode | None:
@@ -213,14 +210,14 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         if duty_cycle > 0:
             return HVACAction.HEATING
         return HVACAction.OFF if self.hvac_mode == HVACMode.OFF else HVACAction.IDLE
-    
+
     @property
     def preset_mode(self):
         """Return the current preset mode."""
         # Show a pending preset right away
         if self._pending_preset_mode is not None:
             return self._pending_preset_mode
-        
+
         device = self._get_device()
         if device and device.get("state"):
             mode = device["state"].get("targetMode", 1)
@@ -234,14 +231,14 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             elif mode in [5, 12]:  # Absence (long or short)
                 return PRESET_AWAY
         return PRESET_MANUAL
-    
+
     @property
     def extra_state_attributes(self):
         """Return extra state attributes."""
         device = self._get_device()
         if device and device.get("state"):
             state = device["state"]
-            
+
             # Temperature range, for colouring
             target_temp = state.get("targetTemp")
             if target_temp is None:
@@ -256,7 +253,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             else:
                 temp_range = "hot"  # Red/orange
                 temp_color = "#FF5722"
-            
+
             # Why the radiator is in eco
             target_mode = state.get("targetMode", 0)
             eco_reason = None
@@ -266,7 +263,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
                 eco_reason = "absence"  # Automatic eco after 20+ min without presence
             elif target_mode in (4, 61):
                 eco_reason = "schedule"  # Energy-saving period of the schedule (frost or eco)
-            
+
             return {
                 "humidity": state.get("humidity"),
                 "window_open": state.get("window", False),
@@ -293,7 +290,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
                 "temperature_color": temp_color,
             }
         return {}
-    
+
     def _set_pending(self, temperature=None, hvac_mode=None, preset_mode=None):
         """Replace any pending optimistic state: the newest command wins."""
         self._pending_temperature = temperature

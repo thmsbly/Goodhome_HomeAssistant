@@ -1,12 +1,11 @@
 """The YAML setup is retired: configuration.yaml is imported into a config entry."""
 from __future__ import annotations
 
-import pytest
-
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
+import pytest
 
 from custom_components.goodhome.goodhome_api import GoodHomeAuthError
 
