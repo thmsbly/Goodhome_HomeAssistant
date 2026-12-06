@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- 🐛 The device page update used `async_get_device`, deprecated in Home Assistant 2026.10 and removed in 2027.8. Radiators are now looked up with `async_get_device_by_identifier` when Home Assistant has it
+
+### Technical
+- CI also runs the tests on the newest test kit (recent Home Assistant, Python 3.14) and lints with ruff; Dependabot keeps the GitHub Actions, the newest test kit and ruff up to date
+- `.pre-commit-config.yaml` runs the same ruff check before each commit
+
 ## [2.0.0] - 2026-12-04
 
 ### ⚠️ Breaking changes
@@ -76,8 +85,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The coordinator receives its config entry explicitly, as HA 2026.8 requires
 - The thermostat provides the `native_*` temperature members of HA 2026.11 (the old names stop working in 2027.11) and keeps the old ones for older versions: no more deprecation warnings in the log
 - Runtime data in `entry.runtime_data` instead of `hass.data`
-- The device page update looks radiators up with `async_get_device_by_identifier` on HA 2026.10+ (`async_get_device` is deprecated there and stops working in 2027.8)
-- CI also runs the tests on the newest test kit (recent HA, Python 3.14) and lints with ruff; Dependabot keeps the actions, the newest test kit and ruff up to date
 - One base class for all entities and a single setup path
 
 ## [1.0.0] - 2025-11-11
