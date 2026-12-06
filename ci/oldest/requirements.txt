@@ -4,3 +4,6 @@
 pytest-homeassistant-custom-component==0.13.184
 # acme (pulled in by that Home Assistant) breaks with josepy 2
 josepy<2
+# pycares 4.9+ leaves a cleanup thread running, which this test kit reports as
+# an error (newer kits allow it)
+pycares<4.9
