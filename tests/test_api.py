@@ -183,17 +183,17 @@ async def test_command_payloads() -> None:
     def last_body():
         return api._session.calls[-1][2]["json"]
 
-    assert await api.set_temperature("d1", 21.5)
+    await api.set_temperature("d1", 21.5)
     assert last_body() == {"parameters": {"overrideTemp": 21.5, "targetMode": 8}}
-    assert await api.set_setpoint("d1", "ecoTemp", "17.04")
+    await api.set_setpoint("d1", "ecoTemp", "17.04")
     assert last_body() == {"parameters": {"ecoTemp": 17.0}}
-    assert await api.set_parameter("d1", "window", True)
+    await api.set_parameter("d1", "window", True)
     assert last_body() == {"parameters": {"window": True}}
-    assert await api.set_mode("d1", 9)
+    await api.set_mode("d1", 9)
     assert last_body() == {"parameters": {"targetMode": 9}}
-    assert await api.identify_device("d1")
+    await api.identify_device("d1")
     assert last_body() == {"parameters": {"ping": 1}}
-    assert await api.set_parameters("d1", {"noprog": False, "targetMode": 0})
+    await api.set_parameters("d1", {"noprog": False, "targetMode": 0})
     assert last_body() == {"parameters": {"noprog": False, "targetMode": 0}}
 
 
@@ -208,16 +208,16 @@ async def test_command_forces_a_fresh_device_list() -> None:
     assert "If-None-Match" not in api._session.calls[-1][2]["headers"]
 
 
-async def test_command_failure_returns_false() -> None:
+async def test_command_failure_says_why() -> None:
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(500)]}, logged_in=True)
-    assert await api.set_mode("d1", 9) is False
+    with pytest.raises(GoodHomeConnectionError, match="HTTP 500"):
+        await api.set_mode("d1", 9)
 
 
 async def test_calls_are_serialized() -> None:
     """Commands share the token and socket session: one call at a time."""
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(200, {})], "/devices": [DEVICES]}, logged_in=True)
-    results = await asyncio.gather(api.set_mode("d1", 1), api.get_devices(), api.set_mode("d1", 2))
-    assert results[0] is True and results[2] is True
+    await asyncio.gather(api.set_mode("d1", 1), api.get_devices(), api.set_mode("d1", 2))
     # Each call does handshake + keep-alive + request, never interleaved
     methods = [(m, u.rsplit("/", 1)[-1]) for m, u, _ in api._session.calls]
     assert len(methods) == 9
@@ -264,7 +264,8 @@ async def test_redirected_requests_are_refused(script) -> None:
 
 async def test_redirected_command_reports_failure() -> None:
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(302)]}, logged_in=True)
-    assert await api.set_parameter("d1", "window", True) is False
+    with pytest.raises(GoodHomeConnectionError, match="redirect"):
+        await api.set_parameter("d1", "window", True)
 
 
 class HangingResp(Resp):
@@ -302,14 +303,15 @@ async def test_command_behind_a_stuck_call_gets_its_own_deadline(short_deadline)
     )
     poll = asyncio.ensure_future(api.get_devices())
     await asyncio.sleep(0)  # the poll takes the lock, and hangs
-    assert await asyncio.wait_for(api.set_mode("d1", 9), 1) is True
+    await asyncio.wait_for(api.set_mode("d1", 9), 1)  # sent, no error
     with pytest.raises(GoodHomeConnectionError):
         await asyncio.wait_for(poll, 2)
 
 
 async def test_stuck_command_gives_up(short_deadline) -> None:
     api = make_api({"socket.io": [HangingResp(200)]}, logged_in=True)
-    assert await asyncio.wait_for(api.set_mode("d1", 9), 1) is False
+    with pytest.raises(GoodHomeConnectionError, match="did not answer"):
+        await asyncio.wait_for(api.set_mode("d1", 9), 1)
 
 
 async def test_errors_never_carry_the_account_or_session_id() -> None:

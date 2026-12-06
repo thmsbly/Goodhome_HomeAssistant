@@ -6,13 +6,14 @@ from datetime import timedelta
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import EntityPlatform
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .const import DOMAIN, MAX_LONG_ABSENCE, MAX_SHORT_ABSENCE, MIN_SHORT_ABSENCE
+from .entity import translated_error
+from .goodhome_api import GoodHomeError
 
 try:
     from homeassistant.helpers.service import async_register_platform_entity_service
@@ -100,7 +101,11 @@ async def _async_identify_device(hass: HomeAssistant, call: ServiceCall) -> None
             continue
         runtime = entry.runtime_data
         if any(device["id"] == device_id for device in runtime.coordinator.data or []):
-            if not await runtime.api.identify_device(device_id):
-                raise HomeAssistantError(f"GoodHome did not accept identify for {device_id}")
+            try:
+                await runtime.api.identify_device(device_id)
+            except GoodHomeError as err:
+                raise translated_error(
+                    "command_failed", entity=device_id, command="identify", error=err
+                ) from err
             return
-    raise ServiceValidationError(f"Unknown GoodHome device: {device_id}")
+    raise translated_error("unknown_device", invalid_request=True, device_id=device_id)

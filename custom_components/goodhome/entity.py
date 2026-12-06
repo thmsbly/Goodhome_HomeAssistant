@@ -10,7 +10,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import (
@@ -33,8 +33,25 @@ from .const import (
     POLLING_MAX_ATTEMPTS,
     SHORT_ABSENCE_MODE,
 )
+from .goodhome_api import GoodHomeError
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def translated_error(
+    key: str, *, invalid_request: bool = False, **placeholders: object
+) -> HomeAssistantError:
+    """An error shown in the user's language (exceptions in strings.json).
+
+    invalid_request: the request itself is wrong (ServiceValidationError),
+    rather than GoodHome failing to carry it out.
+    """
+    error = ServiceValidationError if invalid_request else HomeAssistantError
+    return error(
+        translation_domain=DOMAIN,
+        translation_key=key,
+        translation_placeholders={name: str(value) for name, value in placeholders.items()} or None,
+    )
 
 
 def cloud_time(moment: datetime) -> str:
@@ -160,24 +177,27 @@ class GoodHomeConfirmMixin:
     async def _async_send_and_confirm(
         self,
         serial: int,
-        send: Callable[[], Awaitable[bool]],
+        send: Callable[[], Awaitable[None]],
         check: Callable[[], bool],
         description: str,
         on_done: Callable[[], None],
     ) -> None:
         """Send a command, then confirm it in the background.
 
-        Raises HomeAssistantError if the cloud refuses it. If a newer command
-        was sent meanwhile, the optimistic state is the newer one's: kept.
+        Raises HomeAssistantError, with the cause, if the command fails. If a
+        newer command was sent meanwhile, the optimistic state is the newer
+        one's: kept.
         """
-        success = await send()
-        latest = serial == self._command_serial
-        if not success:
-            if latest:
+        try:
+            await send()
+        except GoodHomeError as err:
+            if serial == self._command_serial:
                 on_done()
                 self.async_write_ha_state()
-            raise HomeAssistantError(f"GoodHome did not accept {description}")
-        if latest:
+            raise translated_error(
+                "command_failed", entity=self.entity_id, command=description, error=err
+            ) from err
+        if serial == self._command_serial:
             self._async_confirm_in_background(check, f"{self.entity_id} {description}", on_done)
 
     def _async_drop_pending(self) -> None:
@@ -265,16 +285,23 @@ def async_get_radiator_device(
     return registry.async_get_device(identifiers={identifier})
 
 
-def goodhome_device_info(device_id: str, name: str, state: dict | None) -> DeviceInfo:
-    """Device page entry: model, firmware and hardware versions from the cloud."""
+def device_versions(state: dict | None) -> dict[str, str | None]:
+    """Model, firmware and hardware versions from the cloud, for the device page."""
     state = state or {}
+    return {
+        "model": state.get("codeName") or None,
+        "sw_version": _version(state.get("fwVer")),
+        "hw_version": _version(state.get("HwVer")),
+    }
+
+
+def goodhome_device_info(device_id: str, name: str, state: dict | None) -> DeviceInfo:
+    """Device page entry of a radiator."""
     return DeviceInfo(
         identifiers={(DOMAIN, device_id)},
         name=name,
         manufacturer="GoodHome",
-        model=state.get("codeName") or None,
-        sw_version=_version(state.get("fwVer")),
-        hw_version=_version(state.get("HwVer")),
+        **device_versions(state),
     )
 
 

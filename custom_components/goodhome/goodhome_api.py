@@ -366,64 +366,52 @@ class GoodHomeAPI:
     # Writing
     # ------------------------------------------------------------------
 
-    async def _patch_state(self, device_id, parameters: dict) -> bool:
-        """PATCH device parameters. Returns True on success."""
+    async def _patch_state(self, device_id, parameters: dict) -> None:
+        """PATCH device parameters.
+
+        Raises GoodHomeAuthError if the token can't be renewed and
+        GoodHomeConnectionError if the cloud doesn't answer or refuses.
+        """
         url = f"{BASE_URL}/v1/devices/{device_id}/state"
-        try:
-            # The lock first, as in login()
-            async with self._lock, asyncio.timeout(OPERATION_TIMEOUT):
-                try:
+        # The lock first, as in login()
+        async with self._lock:
+            try:
+                async with asyncio.timeout(OPERATION_TIMEOUT):
                     response = await self._request_locked(
                         "PATCH", url, json={"parameters": parameters}
                     )
-                finally:
-                    # The next refresh must read the new state, not a 304
-                    self._clear_cache()
-        except TimeoutError:
-            _LOGGER.error(
-                "Failed to set %s on device %s: no answer within %ss",
-                parameters,
-                device_id,
-                OPERATION_TIMEOUT,
-            )
-            return False
-        except GoodHomeError as err:
-            _LOGGER.error("Failed to set %s on device %s: %s", parameters, device_id, err)
-            return False
+            except TimeoutError as err:
+                raise GoodHomeConnectionError(
+                    f"GoodHome did not answer within {OPERATION_TIMEOUT}s"
+                ) from err
+            finally:
+                # The next refresh must read the new state, not a 304
+                self._clear_cache()
 
         if not response.ok:
-            _LOGGER.error(
-                "Failed to set %s on device %s: HTTP %s",
-                parameters,
-                device_id,
-                response.status,
-            )
-            return False
+            raise GoodHomeConnectionError(f"GoodHome refused the change (HTTP {response.status})")
         _LOGGER.info("Set %s on device %s", parameters, device_id)
-        return True
 
-    async def set_temperature(self, device_id, temperature) -> bool:
+    async def set_temperature(self, device_id, temperature) -> None:
         """Set target temperature (override mode) for a device."""
-        return await self._patch_state(
-            device_id, {"overrideTemp": temperature, "targetMode": 8}
-        )
+        await self._patch_state(device_id, {"overrideTemp": temperature, "targetMode": 8})
 
-    async def set_mode(self, device_id, mode) -> bool:
+    async def set_mode(self, device_id, mode) -> None:
         """Set targetMode for a device."""
-        return await self._patch_state(device_id, {"targetMode": mode})
+        await self._patch_state(device_id, {"targetMode": mode})
 
-    async def identify_device(self, device_id) -> bool:
-        """Make the device beep for identification."""
-        return await self._patch_state(device_id, {"ping": 1})
+    async def identify_device(self, device_id) -> None:
+        """Make the radiator blink, to identify it."""
+        await self._patch_state(device_id, {"ping": 1})
 
-    async def set_parameter(self, device_id, parameter_name, value) -> bool:
+    async def set_parameter(self, device_id, parameter_name, value) -> None:
         """Set a generic parameter (bool stays bool, int stays int)."""
-        return await self._patch_state(device_id, {parameter_name: value})
+        await self._patch_state(device_id, {parameter_name: value})
 
-    async def set_parameters(self, device_id, parameters: dict) -> bool:
+    async def set_parameters(self, device_id, parameters: dict) -> None:
         """Set several parameters in one request."""
-        return await self._patch_state(device_id, dict(parameters))
+        await self._patch_state(device_id, dict(parameters))
 
-    async def set_setpoint(self, device_id, temp_type, temperature) -> bool:
+    async def set_setpoint(self, device_id, temp_type, temperature) -> None:
         """Set a temperature setpoint (comfTemp, ecoTemp, antifTemp)."""
-        return await self._patch_state(device_id, {temp_type: round(float(temperature), 1)})
+        await self._patch_state(device_id, {temp_type: round(float(temperature), 1)})

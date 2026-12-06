@@ -2,7 +2,6 @@
 import logging
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import DEFAULT_SHORT_ABSENCE, SCHEDULE_TARGET_MODES
@@ -12,6 +11,7 @@ from .entity import (
     async_add_devices,
     cloud_time,
     read_cloud_time,
+    translated_error,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -82,7 +82,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntity):
     """Representation of a GoodHome Target Mode Select."""
 
-    _attr_icon = "mdi:target"
     _attr_has_entity_name = True
     _attr_translation_key = "target_mode"
     _controls_mode = True
@@ -119,12 +118,9 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
         if option not in TARGET_MODES:
-            raise HomeAssistantError(f"Unknown GoodHome target mode: {option}")
+            raise translated_error("unknown_target_mode", invalid_request=True, option=option)
         if option in READ_ONLY_MODES:
-            raise HomeAssistantError(
-                f"GoodHome target mode {option} is set by the radiator itself and cannot be selected; "
-                "use default to go back to the schedule"
-            )
+            raise translated_error("read_only_target_mode", invalid_request=True, option=option)
 
         mode_value = TARGET_MODES[option]
         # An absence needs an end time: sent alone, the mode kept the radiator's
@@ -139,9 +135,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
             device = self._get_device() or {}
             end = read_cloud_time((device.get("state") or {}).get("holidayTimeout"))
             if end is None or end <= dt_util.utcnow():
-                raise HomeAssistantError(
-                    "A long absence needs an end date: use the goodhome.set_long_absence action"
-                )
+                raise translated_error("long_absence_needs_end", invalid_request=True)
 
         # Optimistic state: show the change in the UI right away
         serial = self._async_start_command()

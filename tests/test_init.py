@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components.goodhome import services
 from custom_components.goodhome.goodhome_api import (
     GoodHomeAuthError,
     GoodHomeConnectionError,
@@ -135,7 +136,7 @@ async def test_identify_service_reports_failure(
     hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry
 ) -> None:
     await setup_entry(hass, config_entry)
-    mock_api.identify_device.return_value = False
+    mock_api.identify_device.side_effect = GoodHomeConnectionError("HTTP 500")
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(DOMAIN, "identify_device", {"device_id": "d1"}, blocking=True)
 
@@ -153,6 +154,10 @@ async def test_every_entity_has_its_own_name(
         assert name not in device_names or entry.domain == "climate", entry.entity_id
 
 
+@pytest.mark.skipif(
+    services.async_register_platform_entity_service is None,
+    reason="Older Home Assistant: the climate platform registers the thermostat actions",
+)
 async def test_actions_exist_before_any_account_is_loaded(hass: HomeAssistant) -> None:
     """Automations using the actions validate while the account still connects."""
     from homeassistant.setup import async_setup_component

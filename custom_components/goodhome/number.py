@@ -7,11 +7,11 @@ from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
 # One command at a time per platform: the cloud serializes them anyway
 PARALLEL_UPDATES = 1
 
-# (API parameter, translation key, icon)
+# (API parameter, translation key); icons in icons.json
 SETPOINTS = [
-    ("comfTemp", "comfort_temperature", "mdi:home-thermometer"),
-    ("ecoTemp", "eco_temperature", "mdi:leaf"),
-    ("antifTemp", "antifreeze_temperature", "mdi:snowflake"),
+    ("comfTemp", "comfort_temperature"),
+    ("ecoTemp", "eco_temperature"),
+    ("antifTemp", "antifreeze_temperature"),
 ]
 
 
@@ -31,9 +31,9 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
     _attr_entity_category = EntityCategory.CONFIG
     # Kept in the state (templates) but out of the history: the database
     # recorded these values, already available elsewhere, on every refresh.
-    _unrecorded_attributes = frozenset({"parameter", "target_temp", "current_temp", "description"})
+    _unrecorded_attributes = frozenset({"parameter", "target_temp", "current_temp"})
 
-    def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
+    def __init__(self, coordinator, api, device, parameter_name, translation_key):
         """Initialize the number."""
         super().__init__(coordinator, device)
         self._api = api
@@ -41,7 +41,6 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
         self._attr_translation_key = translation_key
         self._attr_has_entity_name = True
         self._attr_unique_id = f"goodhome_{device['id']}_{parameter_name}"
-        self._attr_icon = icon
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
         self._attr_mode = NumberMode.BOX
         self._attr_native_step = 0.5
@@ -103,14 +102,6 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
                 "target_temp": state.get("targetTemp"),
                 "current_temp": state.get("currentTemp"),
             }
-
-            # Context for the user
-            if self._parameter_name == "comfTemp":
-                attrs["description"] = "Setpoint in comfort mode"
-            elif self._parameter_name == "ecoTemp":
-                attrs["description"] = "Setpoint in energy-saving mode"
-            elif self._parameter_name == "antifTemp":
-                attrs["description"] = "Setpoint in frost protection mode (Off)"
 
             return attrs
         return {}

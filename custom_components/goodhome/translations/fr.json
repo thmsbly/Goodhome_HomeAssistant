@@ -7,6 +7,10 @@
         "data": {
           "email": "Email",
           "password": "Mot de passe"
+        },
+        "data_description": {
+          "email": "L'email utilisé pour se connecter à l'application GoodHome",
+          "password": "Le mot de passe de l'application GoodHome"
         }
       },
       "reauth_confirm": {
@@ -14,6 +18,21 @@
         "description": "GoodHome a refusé le mot de passe de {email}. Entrez votre mot de passe GoodHome actuel.",
         "data": {
           "password": "Mot de passe"
+        },
+        "data_description": {
+          "password": "Le mot de passe de l'application GoodHome"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigurer GoodHome",
+        "description": "Mettez à jour le mot de passe de votre compte GoodHome. L'email ne change pas : pour utiliser un autre compte, ajoutez à nouveau l'intégration.",
+        "data": {
+          "email": "Email",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "email": "L'email de ce compte, tel qu'affiché dans l'application GoodHome",
+          "password": "Votre mot de passe GoodHome actuel"
         }
       }
     },
@@ -27,7 +46,9 @@
       "reauth_successful": "Mot de passe mis à jour, reconnexion à GoodHome",
       "invalid_auth": "Identifiants invalides",
       "cannot_connect": "Impossible de se connecter à GoodHome",
-      "unknown": "Erreur inconnue"
+      "unknown": "Erreur inconnue",
+      "reconfigure_successful": "Compte mis à jour, reconnexion à GoodHome",
+      "wrong_account": "Il s'agit d'un autre compte GoodHome. Pour l'utiliser, ajoutez à nouveau l'intégration."
     }
   },
   "options": {
@@ -44,6 +65,9 @@
         "description": "Fréquence à laquelle Home Assistant interroge le cloud GoodHome.",
         "data": {
           "scan_interval": "Intervalle d'actualisation"
+        },
+        "data_description": {
+          "scan_interval": "En secondes, de 30 à 3600. Les commandes sont confirmées plus vite, indépendamment de cette valeur."
         }
       },
       "device_power": {
@@ -52,6 +76,10 @@
         "data": {
           "device": "Radiateur",
           "power": "Puissance nominale"
+        },
+        "data_description": {
+          "device": "Le radiateur à régler",
+          "power": "En watts, comme sur l'étiquette du radiateur. 0 revient à la puissance lue dans le nom du modèle."
         }
       }
     },
@@ -223,6 +251,35 @@
     "deprecated_yaml_import_failed": {
       "title": "La configuration YAML de GoodHome n'a pas pu être importée",
       "description": "L'import de la section `goodhome:` de configuration.yaml a échoué ({reason}). Ajoutez GoodHome dans **Paramètres → Appareils et services → Ajouter une intégration**, puis retirez la section `goodhome:` et redémarrez Home Assistant."
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "GoodHome n'a pas accepté la commande pour {entity} ({command}) : {error}"
+    },
+    "not_in_absence": {
+      "message": "{name} n'est pas en absence"
+    },
+    "no_absence": {
+      "message": "Aucun radiateur n'est en absence"
+    },
+    "thermostat_not_found": {
+      "message": "Le thermostat de ce radiateur est introuvable"
+    },
+    "unsupported_hvac_mode": {
+      "message": "Mode CVC non pris en charge : {hvac_mode}"
+    },
+    "unknown_target_mode": {
+      "message": "Mode GoodHome inconnu : {option}"
+    },
+    "read_only_target_mode": {
+      "message": "Le mode GoodHome {option} est choisi par le radiateur lui-même et ne peut pas être sélectionné ; utilisez default pour revenir au programme"
+    },
+    "long_absence_needs_end": {
+      "message": "Une absence longue nécessite une date de fin : utilisez l'action goodhome.set_long_absence"
+    },
+    "unknown_device": {
+      "message": "Appareil GoodHome inconnu : {device_id}"
     }
   }
 }

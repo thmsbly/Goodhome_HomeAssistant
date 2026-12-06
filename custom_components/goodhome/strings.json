@@ -8,6 +8,10 @@
         "data": {
           "email": "Email",
           "password": "Password"
+        },
+        "data_description": {
+          "email": "The email you sign in to the GoodHome app with",
+          "password": "Your GoodHome app password"
         }
       },
       "reauth_confirm": {
@@ -15,6 +19,21 @@
         "description": "GoodHome rejected the password for {email}. Enter your current GoodHome password.",
         "data": {
           "password": "Password"
+        },
+        "data_description": {
+          "password": "Your GoodHome app password"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure GoodHome",
+        "description": "Update the password of your GoodHome account. The email must stay the same: to use another account, add the integration again.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "The email of this account, as shown in the GoodHome app",
+          "password": "Your current GoodHome app password"
         }
       }
     },
@@ -28,7 +47,9 @@
       "reauth_successful": "Password updated, GoodHome is reconnecting",
       "invalid_auth": "Invalid credentials",
       "cannot_connect": "Cannot connect to GoodHome",
-      "unknown": "Unknown error"
+      "unknown": "Unknown error",
+      "reconfigure_successful": "Account updated, GoodHome is reconnecting",
+      "wrong_account": "This is another GoodHome account. To use it, add the integration again."
     }
   },
   "options": {
@@ -45,6 +66,9 @@
         "description": "How often Home Assistant asks the GoodHome cloud for updates.",
         "data": {
           "scan_interval": "Polling interval"
+        },
+        "data_description": {
+          "scan_interval": "In seconds, from 30 to 3600. Commands are confirmed faster than this on their own."
         }
       },
       "device_power": {
@@ -53,6 +77,10 @@
         "data": {
           "device": "Radiator",
           "power": "Rated power"
+        },
+        "data_description": {
+          "device": "The radiator to set",
+          "power": "In watts, as on the radiator's label. 0 goes back to the power read from the model name."
         }
       }
     },
@@ -224,6 +252,35 @@
     "deprecated_yaml_import_failed": {
       "title": "GoodHome YAML configuration could not be imported",
       "description": "Importing the `goodhome:` section of configuration.yaml failed ({reason}). Add GoodHome in **Settings → Devices & services → Add integration**, then remove the `goodhome:` section and restart Home Assistant."
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "GoodHome did not accept the command for {entity} ({command}): {error}"
+    },
+    "not_in_absence": {
+      "message": "{name} is not in an absence"
+    },
+    "no_absence": {
+      "message": "No radiator is in an absence"
+    },
+    "thermostat_not_found": {
+      "message": "The thermostat of this radiator was not found"
+    },
+    "unsupported_hvac_mode": {
+      "message": "Unsupported HVAC mode: {hvac_mode}"
+    },
+    "unknown_target_mode": {
+      "message": "Unknown GoodHome target mode: {option}"
+    },
+    "read_only_target_mode": {
+      "message": "GoodHome target mode {option} is set by the radiator itself and cannot be selected; use default to go back to the schedule"
+    },
+    "long_absence_needs_end": {
+      "message": "A long absence needs an end date: use the goodhome.set_long_absence action"
+    },
+    "unknown_device": {
+      "message": "Unknown GoodHome device: {device_id}"
     }
   }
 }

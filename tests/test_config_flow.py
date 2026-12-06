@@ -216,3 +216,40 @@ def test_import_abort_reasons_are_translated(path, reason) -> None:
         (Path(__file__).parent.parent / "custom_components" / "goodhome" / path).read_text(encoding="utf-8")
     )
     assert strings["config"]["abort"][reason]
+
+
+async def test_reconfigure_updates_password(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry, skip_setup
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await config_entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    mock_api.login.side_effect = GoodHomeConnectionError("down")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: "new-pass"}
+    )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    mock_api.login.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: f" {EMAIL.upper()} ", CONF_PASSWORD: "new-pass"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data == {CONF_EMAIL: EMAIL.upper(), CONF_PASSWORD: "new-pass"}
+
+
+async def test_reconfigure_refuses_another_account(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry, skip_setup
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: "someone@else.com", CONF_PASSWORD: "pw"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_account"
+    mock_api.login.assert_not_called()
+    assert config_entry.data[CONF_PASSWORD] == PASSWORD
