@@ -151,3 +151,29 @@ async def test_every_entity_has_its_own_name(
             continue
         name = hass.states.get(entry.entity_id).name
         assert name not in device_names or entry.domain == "climate", entry.entity_id
+
+
+async def test_actions_exist_before_any_account_is_loaded(hass: HomeAssistant) -> None:
+    """Automations using the actions validate while the account still connects."""
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    for action in ("identify_device", "set_short_absence", "set_long_absence", "end_absence"):
+        assert hass.services.has_service(DOMAIN, action), action
+
+
+async def test_actions_on_home_assistant_without_platform_actions(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry, no_delays
+) -> None:
+    """Older Home Assistant: the climate platform registers the thermostat actions."""
+    from unittest.mock import patch
+
+    with patch("custom_components.goodhome.services.async_register_platform_entity_service", None):
+        await setup_entry(hass, config_entry)
+    entity_id = er.async_get(hass).async_get_entity_id("climate", DOMAIN, "goodhome_climate_d1")
+    mock_api.devices[0]["state"]["targetMode"] = 5
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
+
+    await hass.services.async_call(DOMAIN, "end_absence", {"entity_id": entity_id}, blocking=True)
+    mock_api.set_parameters.assert_called_once_with("d1", {"noprog": False, "targetMode": 0})
+    await hass.async_block_till_done(wait_background_tasks=True)

@@ -15,17 +15,14 @@ from homeassistant.components.climate import (
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv, entity_platform
+from homeassistant.helpers import entity_platform
 from homeassistant.util import dt as dt_util
-import voluptuous as vol
 
 from .const import (
+    ABSENCE_MODES,
     DEBOUNCE_DELAY,
     DEFAULT_SHORT_ABSENCE,
     LONG_ABSENCE_MODE,
-    MAX_LONG_ABSENCE,
-    MAX_SHORT_ABSENCE,
-    MIN_SHORT_ABSENCE,
     SCHEDULE_TARGET_MODES,
     SHORT_ABSENCE_MODE,
 )
@@ -34,15 +31,44 @@ from .entity import (
     GoodHomeEntity,
     as_bool,
     async_add_devices,
+    climate_unique_id,
     cloud_time,
     cloud_time_attribute,
     in_absence,
 )
+from .services import async_register_climate_services
 
 _LOGGER = logging.getLogger(__name__)
 
+# One command at a time per platform: the cloud serializes them anyway
+PARALLEL_UPDATES = 1
+
 PRESET_MANUAL = "manual"
 PRESET_MODES = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
+
+# targetMode -> preset, as in ESPHome_GoodHome. Modes not listed (0, the
+# short-lived "default", and modes nobody has decoded yet) show no preset.
+PRESET_BY_TARGET_MODE = {
+    9: PRESET_COMFORT,  # Forced comfort
+    60: PRESET_COMFORT,  # Schedule, comfort period
+    4: PRESET_ECO,  # Schedule, energy-saving period at frost temperature
+    10: PRESET_ECO,  # Forced eco
+    30: PRESET_ECO,  # Eco after no presence
+    61: PRESET_ECO,  # Schedule, eco period
+    1: PRESET_MANUAL,  # Manual comfort
+    2: PRESET_MANUAL,  # Manual eco
+    3: PRESET_MANUAL,  # Manual frost protection
+    8: PRESET_MANUAL,  # Override temperature
+    70: PRESET_MANUAL,  # Manual (recent firmware)
+    **dict.fromkeys(ABSENCE_MODES, PRESET_AWAY),
+}
+
+# Preset -> targetMode sent; the mode selector offers every mode
+PRESET_TARGET_MODES = {
+    PRESET_COMFORT: 9,  # Forced comfort (then back to the schedule)
+    PRESET_ECO: 10,  # Forced eco (then back to the schedule)
+    PRESET_MANUAL: 1,  # Manual comfort
+}
 
 # As in ESPHome_GoodHome: noprog (manual mode) picks between HEAT and AUTO,
 # targetMode 3 (frost protection) is OFF, and targetMode 0 hands back to the schedule.
@@ -52,29 +78,6 @@ HVAC_PARAMETERS = {
     HVACMode.AUTO: {"noprog": False, "targetMode": 0},  # Back to the schedule
 }
 
-SERVICE_SET_SHORT_ABSENCE = "set_short_absence"
-SERVICE_SET_LONG_ABSENCE = "set_long_absence"
-SERVICE_END_ABSENCE = "end_absence"
-ATTR_DURATION = "duration"
-ATTR_UNTIL = "until"
-
-
-def _short_absence_duration(value) -> timedelta:
-    duration = cv.positive_time_period(value)
-    if not MIN_SHORT_ABSENCE <= duration <= MAX_SHORT_ABSENCE:
-        raise vol.Invalid("duration must be between 1 hour and 3 days")
-    return duration
-
-
-def _long_absence_end(value):
-    """End of a long absence; without a time zone, Home Assistant's."""
-    end = dt_util.as_utc(cv.datetime(value))
-    now = dt_util.utcnow()
-    if end <= now:
-        raise vol.Invalid("the end of the absence must be in the future")
-    if end > now + MAX_LONG_ABSENCE:
-        raise vol.Invalid("the end of the absence must be within a year")
-    return end
 
 
 def _entities(coordinator, api, device):
@@ -83,23 +86,8 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
-    async_add_devices(
-        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
-    )
-    entity_platform.async_get_current_platform().async_register_entity_service(
-        SERVICE_SET_SHORT_ABSENCE,
-        {vol.Required(ATTR_DURATION): _short_absence_duration},
-        "async_set_short_absence",
-    )
-    entity_platform.async_get_current_platform().async_register_entity_service(
-        SERVICE_SET_LONG_ABSENCE,
-        {vol.Required(ATTR_UNTIL): _long_absence_end},
-        "async_set_long_absence",
-    )
-    entity_platform.async_get_current_platform().async_register_entity_service(
-        SERVICE_END_ABSENCE, {}, "async_end_absence"
-    )
+    async_add_devices(entry, async_add_entities, _entities)
+    async_register_climate_services(entity_platform.async_get_current_platform())
 
 
 class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
@@ -117,7 +105,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         "window_timeout", "fault_system", "temperature_range", "temperature_color",
     })
 
-    # Home Assistant 2026.12 renamed the temperature members to native_*, and
+    # Home Assistant 2026.11 renamed the temperature members to native_*, and
     # drops the old names in 2027.11. Both are set: a class that provides the
     # native names gets no deprecation warning, and older versions (down to the
     # minimum in hacs.json) only know the old names. Values are in °C either way.
@@ -140,13 +128,11 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         super().__init__(coordinator, device)
         self._api = api
         self._attr_name = device["name"]
-        self._attr_unique_id = f"goodhome_climate_{device['id']}"
+        self._attr_unique_id = climate_unique_id(device["id"])
         self._debounce_task = None
         self._pending_temperature = None
         self._pending_hvac_mode = None
         self._pending_preset_mode = None
-
-
 
     @property
     def native_current_temperature(self):
@@ -156,7 +142,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             return device["state"].get("currentTemp")
         return None
 
-    current_temperature = native_current_temperature  # before HA 2026.12
+    current_temperature = native_current_temperature  # before HA 2026.11
 
     @property
     def current_humidity(self):
@@ -180,7 +166,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             return device["state"].get("targetTemp")
         return None
 
-    target_temperature = native_target_temperature  # before HA 2026.12
+    target_temperature = native_target_temperature  # before HA 2026.11
 
     @property
     def hvac_mode(self):
@@ -224,18 +210,8 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             return self._pending_preset_mode
 
         device = self._get_device()
-        if device and device.get("state"):
-            mode = device["state"].get("targetMode", 1)
-            # Reverse mapping, as in ESPHome_GoodHome
-            if mode in [9, 60]:  # Forced comfort or auto comfort
-                return PRESET_COMFORT
-            elif mode in [4, 10, 30, 61]:  # Schedule frost, forced eco, auto eco after absence, auto eco
-                return PRESET_ECO
-            elif mode in [1, 2, 3, 8, 70]:  # Manual modes
-                return PRESET_MANUAL
-            elif mode in [5, 12]:  # Absence (long or short)
-                return PRESET_AWAY
-        return PRESET_MANUAL
+        state = (device or {}).get("state") or {}
+        return PRESET_BY_TARGET_MODE.get(state.get("targetMode"))
 
     @property
     def extra_state_attributes(self):
@@ -319,12 +295,9 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         if temperature is None:
             return
 
-        # Cancel the previous command (pending debounce or confirmation)
-        if self._debounce_task is not None:
-            self._debounce_task.cancel()
-        self._async_cancel_confirmation()
-        # The override (targetMode 8) also changes the mode shown elsewhere
-        self._async_announce_mode_command()
+        # Cancel the previous command (pending debounce or confirmation).
+        # The override (targetMode 8) also changes the mode shown elsewhere.
+        serial = self._cancel_pending_commands()
 
         # Show the new value right away
         # (keeping the mode requested in the same call, if any)
@@ -335,22 +308,14 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         self.async_write_ha_state()
 
         self._debounce_task = self.hass.async_create_background_task(
-            self._debounced_set_temperature(temperature),
+            self._debounced_set_temperature(serial, temperature),
             name=f"goodhome set temperature {self.entity_id}",
         )
 
-    async def _debounced_set_temperature(self, temperature):
+    async def _debounced_set_temperature(self, serial: int, temperature) -> None:
         """Set temperature after debounce delay."""
         await asyncio.sleep(DEBOUNCE_DELAY)
         _LOGGER.debug("Setting temperature to %s after debounce", temperature)
-
-        success = await self._api.set_temperature(self._device_id, temperature)
-        if not success:
-            # The service call has already returned: all we can do is log
-            _LOGGER.error("GoodHome did not accept temperature %s for %s", temperature, self.entity_id)
-            self._set_pending()
-            self.async_write_ha_state()
-            return
 
         def check_temperature():
             device = self._get_device()
@@ -359,34 +324,28 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
                 return current_target is not None and abs(current_target - temperature) < 0.1
             return False
 
-        self._async_confirm_in_background(
-            check_temperature, f"{self.entity_id} temperature {temperature}", self._set_pending
-        )
+        try:
+            await self._async_send(
+                serial,
+                lambda: self._api.set_temperature(self._device_id, temperature),
+                check_temperature,
+                f"temperature {temperature}",
+            )
+        except HomeAssistantError as err:
+            # The service call has already returned: all we can do is log
+            _LOGGER.error("%s: %s", self.entity_id, err)
 
-    async def _async_send(self, send, check, description: str) -> None:
+    async def _async_send(self, serial: int, send, check, description: str) -> None:
         """Send a command and confirm it in the background."""
-        success = await send()
-        if not success:
-            self._set_pending()
-            self.async_write_ha_state()
-            raise HomeAssistantError(f"GoodHome did not accept {description}")
+        await self._async_send_and_confirm(serial, send, check, description, self._set_pending)
 
-        self._async_confirm_in_background(check, f"{self.entity_id} {description}", self._set_pending)
-
-    async def _async_send_mode(self, mode: int, description: str) -> None:
-        """Send a targetMode and confirm it in the background."""
-        await self._async_send(
-            lambda: self._api.set_mode(self._device_id, mode),
-            lambda: self._target_mode_is(mode),
-            description,
-        )
-
-    def _cancel_pending_commands(self) -> None:
+    def _cancel_pending_commands(self) -> int:
+        """Replace whatever this thermostat was sending: returns the new command's serial."""
         if self._debounce_task is not None:
             self._debounce_task.cancel()
             self._debounce_task = None
-        self._async_cancel_confirmation()
         self._async_announce_mode_command()
+        return self._async_start_command()
 
     def _async_drop_pending(self) -> None:
         # A temperature still waiting for its debounce would land after the
@@ -403,11 +362,12 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
 
         # Optimistic state: show the new mode right away
-        self._cancel_pending_commands()
+        serial = self._cancel_pending_commands()
         self._set_pending(hvac_mode=hvac_mode)
         self.async_write_ha_state()
 
         await self._async_send(
+            serial,
             lambda: self._api.set_parameters(self._device_id, parameters),
             lambda: self._device_hvac_mode() == hvac_mode,
             f"HVAC mode {hvac_mode}",
@@ -432,21 +392,20 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             await self.async_set_short_absence(DEFAULT_SHORT_ABSENCE)
             return
 
-        # Simplified mapping for the common presets
-        # For full control, use the select.target_mode entity
-        mode_map = {
-            PRESET_COMFORT: 9,   # Forced comfort (then back to auto)
-            PRESET_ECO: 10,      # Forced eco (then back to auto)
-            PRESET_MANUAL: 1,    # Manual comfort
-        }
-        mode = mode_map.get(preset_mode, 1)
+        # HA only passes presets listed in preset_modes
+        mode = PRESET_TARGET_MODES[preset_mode]
 
         # Optimistic state: show the new preset right away
-        self._cancel_pending_commands()
+        serial = self._cancel_pending_commands()
         self._set_pending(preset_mode=preset_mode)
         self.async_write_ha_state()
 
-        await self._async_send_mode(mode, f"preset {preset_mode}")
+        await self._async_send(
+            serial,
+            lambda: self._api.set_mode(self._device_id, mode),
+            lambda: self._target_mode_is(mode),
+            f"preset {preset_mode}",
+        )
 
     async def async_set_short_absence(self, duration: timedelta) -> None:
         """Short absence for a given time, then the radiator goes back to its mode."""
@@ -470,11 +429,12 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
 
         # The preset that follows depends on the schedule's current period:
         # only the HVAC mode can be shown before the cloud reports it.
-        self._cancel_pending_commands()
+        serial = self._cancel_pending_commands()
         self._set_pending(hvac_mode=HVACMode.AUTO)
         self.async_write_ha_state()
 
         await self._async_send(
+            serial,
             lambda: self._api.set_parameters(self._device_id, HVAC_PARAMETERS[HVACMode.AUTO]),
             lambda: not in_absence(self._get_device()),
             "end of absence",
@@ -485,11 +445,12 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         until = cloud_time(end)
 
         # Optimistic state: show the new preset right away
-        self._cancel_pending_commands()
+        serial = self._cancel_pending_commands()
         self._set_pending(preset_mode=PRESET_AWAY)
         self.async_write_ha_state()
 
         await self._async_send(
+            serial,
             lambda: self._api.set_parameters(
                 self._device_id, {end_parameter: until, "targetMode": mode}
             ),

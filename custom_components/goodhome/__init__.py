@@ -4,14 +4,9 @@ import logging
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import (
-    ConfigEntryAuthFailed,
-    ConfigEntryNotReady,
-    HomeAssistantError,
-    ServiceValidationError,
-)
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -20,14 +15,13 @@ from homeassistant.helpers import (
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 import voluptuous as vol
 
-from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
+from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN
 from .entity import account_identifier, async_get_radiator_device, goodhome_device_info
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
 from .models import GoodHomeConfigEntry, GoodHomeData, async_get_goodhome_session
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
-
-DOMAIN = "goodhome"
 
 # Legacy YAML configuration: imported into a UI config entry at startup
 CONFIG_SCHEMA = vol.Schema(
@@ -44,10 +38,6 @@ CONFIG_SCHEMA = vol.Schema(
     },
     extra=vol.ALLOW_EXTRA,
 )
-
-SERVICE_IDENTIFY_DEVICE = "identify_device"
-ATTR_DEVICE_ID = "device_id"
-IDENTIFY_SCHEMA = vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string})
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -89,33 +79,9 @@ def _create_coordinator(
     )
 
 
-def _runtimes(hass: HomeAssistant):
-    """Yield the runtime data of every loaded entry."""
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is ConfigEntryState.LOADED:
-            yield entry.runtime_data
-
-
-async def _async_identify_device(hass: HomeAssistant, call: ServiceCall) -> None:
-    """Make a radiator blink. Only ids of known radiators are sent to the cloud."""
-    device_id = call.data[ATTR_DEVICE_ID]
-    for runtime in _runtimes(hass):
-        if any(device["id"] == device_id for device in runtime.coordinator.data or []):
-            if not await runtime.api.identify_device(device_id):
-                raise HomeAssistantError(f"GoodHome did not accept identify for {device_id}")
-            return
-    raise ServiceValidationError(f"Unknown GoodHome device: {device_id}")
-
-
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Register the service and import a YAML configuration, if any."""
-    # Registered here so the service also exists with UI configuration
-    async def async_identify_device(call: ServiceCall) -> None:
-        await _async_identify_device(hass, call)
-
-    hass.services.async_register(
-        DOMAIN, SERVICE_IDENTIFY_DEVICE, async_identify_device, schema=IDENTIFY_SCHEMA
-    )
+    """Register the actions and import a YAML configuration, if any."""
+    async_setup_services(hass)
 
     if DOMAIN in config:
         # In the background: the import logs in to the cloud, no reason to delay startup
@@ -158,25 +124,16 @@ def _create_yaml_issue(hass: HomeAssistant, issue_id: str, **placeholders: str) 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> bool:
     """Set up GoodHome from a config entry."""
-    email = entry.data.get("email")
-    password = entry.data.get("password")
-    user_id = entry.data.get("user_id")
-    token = entry.data.get("token")
-
-    session = async_get_goodhome_session(hass)
-
-    # Prefer email/password when available
-    if email and password:
-        api = GoodHomeAPI(session, None, None, email, password)
-        try:
-            await api.login()
-        except GoodHomeAuthError as err:
-            # HA starts the reauth flow: the user enters the new password
-            raise ConfigEntryAuthFailed(f"GoodHome rejected the credentials: {err}") from err
-        except GoodHomeError as err:
-            raise ConfigEntryNotReady(f"Cannot reach GoodHome: {err}") from err
-    else:
-        api = GoodHomeAPI(session, user_id, token)
+    api = GoodHomeAPI(
+        async_get_goodhome_session(hass), entry.data.get(CONF_EMAIL), entry.data.get(CONF_PASSWORD)
+    )
+    try:
+        await api.login()
+    except GoodHomeAuthError as err:
+        # HA starts the reauth flow: the user enters the new password
+        raise ConfigEntryAuthFailed(f"GoodHome rejected the credentials: {err}") from err
+    except GoodHomeError as err:
+        raise ConfigEntryNotReady(f"Cannot reach GoodHome: {err}") from err
 
     coordinator = _create_coordinator(
         hass, entry, api, entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)

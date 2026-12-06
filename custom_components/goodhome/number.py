@@ -1,13 +1,11 @@
 """Support for GoodHome Number entities."""
-import logging
-
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory, UnitOfTemperature
-from homeassistant.exceptions import HomeAssistantError
 
 from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
 
-_LOGGER = logging.getLogger(__name__)
+# One command at a time per platform: the cloud serializes them anyway
+PARALLEL_UPDATES = 1
 
 # (API parameter, translation key, icon)
 SETPOINTS = [
@@ -23,10 +21,7 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
-    async_add_devices(
-        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
-    )
+    async_add_devices(entry, async_add_entities, _entities)
 
 
 class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEntity):
@@ -57,8 +52,6 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
 
         self._optimistic_value = None
 
-
-
     @property
     def native_value(self):
         """Return the current value."""
@@ -77,17 +70,9 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
         # HA checks min/max but not the step: 19.25 would be sent as 19.2
         # and never confirmed. Snap to the 0.5 °C step the radiator uses.
         value = round(float(value) * 2) / 2
-        self._async_cancel_confirmation()
+        serial = self._async_start_command()
         self._optimistic_value = value
         self.async_write_ha_state()
-
-        success = await self._api.set_setpoint(self._device_id, self._parameter_name, value)
-        if not success:
-            self._optimistic_value = None
-            self.async_write_ha_state()
-            raise HomeAssistantError(
-                f"GoodHome did not accept {self._parameter_name}={value}"
-            )
 
         def check():
             device = self._get_device()
@@ -96,8 +81,12 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
             current = device["state"].get(self._parameter_name)
             return current is not None and abs(current - value) < 0.05
 
-        self._async_confirm_in_background(
-            check, f"{self.entity_id} -> {value}", self._clear_optimistic_value
+        await self._async_send_and_confirm(
+            serial,
+            lambda: self._api.set_setpoint(self._device_id, self._parameter_name, value),
+            check,
+            f"{self._parameter_name}={value}",
+            self._clear_optimistic_value,
         )
 
     def _clear_optimistic_value(self):

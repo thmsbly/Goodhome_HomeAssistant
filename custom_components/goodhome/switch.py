@@ -1,13 +1,11 @@
 """GoodHome Switch Platform."""
-import logging
-
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
-from homeassistant.exceptions import HomeAssistantError
 
 from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_devices
 
-_LOGGER = logging.getLogger(__name__)
+# One command at a time per platform: the cloud serializes them anyway
+PARALLEL_UPDATES = 1
 
 # (API parameter, translation key, icon)
 SWITCHES = [
@@ -24,10 +22,7 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
-    async_add_devices(
-        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
-    )
+    async_add_devices(entry, async_add_entities, _entities)
 
 
 class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
@@ -55,8 +50,6 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
         # No assumed_state, to get a real toggle (like Hue)
         # The optimistic state is handled separately
         self._optimistic_state = None  # Temporary local state
-
-
 
     @property
     def is_on(self):
@@ -90,23 +83,17 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
 
     async def _async_set_state(self, value: bool):
         """Send the new state, show it at once and confirm it in the background."""
-        self._async_cancel_confirmation()
+        serial = self._async_start_command()
         if self._controls_mode:
             self._async_announce_mode_command()
         self._optimistic_state = value
         self.async_write_ha_state()
 
-        success = await self._api.set_parameter(self._device_id, self._parameter_name, value)
-        if not success:
-            self._optimistic_state = None
-            self.async_write_ha_state()
-            raise HomeAssistantError(
-                f"GoodHome did not accept {self._parameter_name}={value}"
-            )
-
-        self._async_confirm_in_background(
+        await self._async_send_and_confirm(
+            serial,
+            lambda: self._api.set_parameter(self._device_id, self._parameter_name, value),
             lambda: self._api_value() is value,
-            f"{self.entity_id} -> {value}",
+            f"{self._parameter_name}={value}",
             self._clear_optimistic_state,
         )
 

@@ -16,6 +16,9 @@ from .entity import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# One command at a time per platform: the cloud serializes them anyway
+PARALLEL_UPDATES = 1
+
 # targetMode values, as in ESPHome_GoodHome. Keys are stable (automations)
 # and translated via entity.select.target_mode.state in translations/*.json.
 TARGET_MODES = {
@@ -66,16 +69,14 @@ TARGET_MODE_OPTIONS = [
     "long_absence",
 ]
 
+
 def _entities(coordinator, api, device):
     return [GoodHomeTargetModeSelect(coordinator, api, device)]
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
-    async_add_devices(
-        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
-    )
+    async_add_devices(entry, async_add_entities, _entities)
 
 
 class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntity):
@@ -99,7 +100,6 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         self._attr_unique_id = f"goodhome_target_mode_{device['id']}"
         self._attr_options = TARGET_MODE_OPTIONS
         self._optimistic_state = None
-
 
     @property
     def current_option(self):
@@ -144,21 +144,12 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
                 )
 
         # Optimistic state: show the change in the UI right away
-        self._async_cancel_confirmation()
+        serial = self._async_start_command()
         self._async_announce_mode_command()
         self._optimistic_state = option
         self.async_write_ha_state()
 
         _LOGGER.debug("Setting target mode to %s (value: %s) for device %s", option, mode_value, self._device_id)
-
-        if len(parameters) == 1:
-            success = await self._api.set_parameter(self._device_id, "targetMode", mode_value)
-        else:
-            success = await self._api.set_parameters(self._device_id, parameters)
-        if not success:
-            self._optimistic_state = None
-            self.async_write_ha_state()
-            raise HomeAssistantError(f"GoodHome did not accept target mode {option}")
 
         expected = SCHEDULE_TARGET_MODES if option in SCHEDULE_OPTIONS else {mode_value}
 
@@ -166,8 +157,12 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
             device = self._get_device()
             return bool(device and device.get("state") and device["state"].get("targetMode") in expected)
 
-        self._async_confirm_in_background(
-            check, f"{self.entity_id} -> {option}", self._clear_optimistic_state
+        await self._async_send_and_confirm(
+            serial,
+            lambda: self._api.set_parameters(self._device_id, parameters),
+            check,
+            f"target mode {option}",
+            self._clear_optimistic_state,
         )
 
     def _clear_optimistic_state(self):

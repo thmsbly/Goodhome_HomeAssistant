@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime
 import logging
 import re
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import (
@@ -23,7 +25,14 @@ from homeassistant.helpers.update_coordinator import (
 )
 from homeassistant.util import dt as dt_util
 
-from .const import ABSENCE_MODES, DOMAIN, POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
+from .const import (
+    ABSENCE_MODES,
+    DOMAIN,
+    LONG_ABSENCE_MODE,
+    POLLING_INTERVAL,
+    POLLING_MAX_ATTEMPTS,
+    SHORT_ABSENCE_MODE,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,30 +57,40 @@ def read_cloud_time(value) -> datetime | None:
     return dt_util.as_utc(parsed.replace(tzinfo=None))
 
 
-def cloud_time_attribute(value) -> str | None:
-    """A cloud time as an attribute: local ISO time with its offset.
+def read_cloud_end(value) -> datetime | None:
+    """An end time the cloud reports, or None when it was never set.
 
-    None when unset: the cloud sends 1970-01-01 for an end time never set.
+    The cloud sends 1970-01-01 for an end time never set.
     """
     moment = read_cloud_time(value)
-    if moment is None or moment.year < 2000:
-        return None
-    return dt_util.as_local(moment).isoformat()
+    return moment if moment is not None and moment.year >= 2000 else None
+
+
+def cloud_time_attribute(value) -> str | None:
+    """A cloud end time as an attribute: local ISO time with its offset."""
+    moment = read_cloud_end(value)
+    return dt_util.as_local(moment).isoformat() if moment is not None else None
+
+
+# Where each absence keeps its end time
+ABSENCE_END_PARAMETERS = {SHORT_ABSENCE_MODE: "overrideTime", LONG_ABSENCE_MODE: "holidayTimeout"}
 
 
 def absence_end(state: dict) -> datetime | None:
     """End of the radiator's current absence (short: overrideTime, long: holidayTimeout)."""
-    end_parameter = {12: "overrideTime", 5: "holidayTimeout"}.get(state.get("targetMode"))
-    if end_parameter is None:
-        return None
-    end = read_cloud_time(state.get(end_parameter))
-    return end if end is not None and end.year >= 2000 else None
+    end_parameter = ABSENCE_END_PARAMETERS.get(state.get("targetMode"))
+    return read_cloud_end(state.get(end_parameter)) if end_parameter else None
 
 
 def in_absence(device: dict | None) -> bool:
     """The radiator is in a short or long absence."""
     state = (device or {}).get("state") or {}
     return state.get("targetMode") in ABSENCE_MODES
+
+
+def climate_unique_id(device_id: str) -> str:
+    """Unique id of a radiator's thermostat (the actions target it)."""
+    return f"goodhome_climate_{device_id}"
 
 
 def account_identifier(entry_id: str) -> tuple[str, str]:
@@ -100,6 +119,9 @@ class GoodHomeConfirmMixin:
     """
 
     _confirm_task: asyncio.Task | None = None
+    # Counts the commands: an answer that arrives after a newer command was
+    # sent must not clear or confirm what the newer one shows.
+    _command_serial = 0
     # The thermostat, the mode selector and the manual mode switch all drive
     # the radiator's mode. When one sends a command, the others drop what
     # they still show or are about to send: the newest command wins.
@@ -124,9 +146,39 @@ class GoodHomeConfirmMixin:
     def _async_mode_changed_elsewhere(self, sender) -> None:
         if sender is self:
             return
-        self._async_cancel_confirmation()
+        self._async_start_command()
         self._async_drop_pending()
         self.async_write_ha_state()
+
+    @callback
+    def _async_start_command(self) -> int:
+        """A new command replaces the previous one: returns its serial."""
+        self._async_cancel_confirmation()
+        self._command_serial += 1
+        return self._command_serial
+
+    async def _async_send_and_confirm(
+        self,
+        serial: int,
+        send: Callable[[], Awaitable[bool]],
+        check: Callable[[], bool],
+        description: str,
+        on_done: Callable[[], None],
+    ) -> None:
+        """Send a command, then confirm it in the background.
+
+        Raises HomeAssistantError if the cloud refuses it. If a newer command
+        was sent meanwhile, the optimistic state is the newer one's: kept.
+        """
+        success = await send()
+        latest = serial == self._command_serial
+        if not success:
+            if latest:
+                on_done()
+                self.async_write_ha_state()
+            raise HomeAssistantError(f"GoodHome did not accept {description}")
+        if latest:
+            self._async_confirm_in_background(check, f"{self.entity_id} {description}", on_done)
 
     def _async_drop_pending(self) -> None:
         """Forget the optimistic state (and pending commands) of this entity."""
@@ -170,7 +222,7 @@ class GoodHomeConfirmMixin:
         self.async_write_ha_state()
 
     async def async_will_remove_from_hass(self) -> None:
-        self._async_cancel_confirmation()
+        self._async_start_command()
         await super().async_will_remove_from_hass()
 
 
@@ -260,15 +312,16 @@ class GoodHomeEntity(CoordinatorEntity):
 @callback
 def async_add_devices(
     entry: ConfigEntry,
-    coordinator: DataUpdateCoordinator,
     async_add_entities: AddEntitiesCallback,
-    build: Callable[[dict], Iterable[Entity]],
+    build: Callable[[DataUpdateCoordinator, Any, dict], Iterable[Entity]],
 ) -> None:
     """Add entities for every radiator now, and for radiators that show up later.
 
-    A radiator added in the GoodHome app appears at the next poll, without
-    reloading the integration.
+    build(coordinator, api, device) returns a radiator's entities. A radiator
+    added in the GoodHome app appears at the next poll, without reloading
+    the integration.
     """
+    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     known: set[str] = set()
 
     @callback
@@ -277,7 +330,7 @@ def async_add_devices(
         if not new:
             return
         known.update(d["id"] for d in new)
-        async_add_entities([entity for device in new for entity in build(device)])
+        async_add_entities([entity for device in new for entity in build(coordinator, api, device)])
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))

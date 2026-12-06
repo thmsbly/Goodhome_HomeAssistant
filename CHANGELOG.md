@@ -10,6 +10,21 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Added
 - 📐 Three automation blueprints, with import buttons in the README: short absence when nobody is home, end absences when someone comes home, long absence for holidays from a calendar (ends before the event, with a preheat time)
 
+### Fixed
+- The power consumption sensor showed 0 W when the radiator didn't report its duty cycle: it is now unknown, as it already was without a rated power
+- Several commands sent at once (e.g. **End all absences** on 4 radiators) could fail without the last ones being sent: waiting for the commands before them counted against their 30-second limit
+- A command refused by the cloud after a newer one was sent cleared what the newer one showed; a late answer to an older command also replaced the newer one's confirmation
+- The thermostat showed the **Manual** preset for mode 0 and for unknown modes (such as 71): it now shows no preset
+- `goodhome.set_short_absence`, `goodhome.set_long_absence` and `goodhome.end_absence` only existed once the account was connected, so automations using them could fail validation at startup. They are now registered with the integration, like `goodhome.identify_device`
+- The YAML import's login errors had no text
+
+### Security
+- Connection errors in the log and the diagnostics no longer include request URLs, which carry the GoodHome account id and the session id
+
+### Changed
+- Thermostats, mode selectors, switches, setpoints and buttons each handle one command at a time (Home Assistant's `PARALLEL_UPDATES`)
+- Removed unused code: the token-only setup (it couldn't renew its token), the single-radiator read, unused translations
+
 ## [2.1.0] - 2026-12-06
 
 ### Added

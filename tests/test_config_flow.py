@@ -203,3 +203,16 @@ async def test_user_flow_stores_email_trimmed_with_lowercase_unique_id(
     )
     assert result["data"][CONF_EMAIL] == "Me@Example.com"
     assert result["result"].unique_id == "me@example.com"
+
+
+@pytest.mark.parametrize("path", ["strings.json", "translations/en.json", "translations/fr.json"])
+@pytest.mark.parametrize("reason", ["invalid_auth", "cannot_connect", "unknown"])
+def test_import_abort_reasons_are_translated(path, reason) -> None:
+    """The YAML import aborts with the login error as its reason: each one needs a text."""
+    import json
+    from pathlib import Path
+
+    strings = json.loads(
+        (Path(__file__).parent.parent / "custom_components" / "goodhome" / path).read_text(encoding="utf-8")
+    )
+    assert strings["config"]["abort"][reason]

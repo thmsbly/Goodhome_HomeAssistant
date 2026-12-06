@@ -66,7 +66,7 @@ DEVICES = Resp(
 
 
 def make_api(script, *, logged_in=False) -> GoodHomeAPI:
-    api = GoodHomeAPI(ScriptedSession(script), None, None, "a@b.c", "pw")
+    api = GoodHomeAPI(ScriptedSession(script), "a@b.c", "pw")
     if logged_in:
         api.user_id, api.token, api.refresh_token = "u1", "old-token", "r1"
     return api
@@ -74,7 +74,7 @@ def make_api(script, *, logged_in=False) -> GoodHomeAPI:
 
 async def test_login_stores_token() -> None:
     api = make_api({"/v1/auth/login": [LOGIN]})
-    assert await api.login()
+    await api.login()
     assert (api.token, api.user_id, api.refresh_token) == ("t1", "u1", "r1")
 
 
@@ -291,11 +291,54 @@ async def test_slow_cloud_login_gives_up(short_deadline) -> None:
         await asyncio.wait_for(api.login(), 2)
 
 
-async def test_command_behind_a_stuck_call_gives_up(short_deadline) -> None:
-    """A command waiting for the lock counts against its own deadline."""
-    api = make_api({"socket.io": [HangingResp(200)], "/state": [Resp(200, {})]}, logged_in=True)
+async def test_command_behind_a_stuck_call_gets_its_own_deadline(short_deadline) -> None:
+    """Waiting for the lock doesn't count: the command is still sent once the poll gives up.
+
+    With 4 radiators ending their absence at once, the last command used to
+    time out in the queue without ever being sent.
+    """
+    api = make_api(
+        {"socket.io": [HangingResp(200), SOCKET], "/state": [Resp(200, {})]}, logged_in=True
+    )
     poll = asyncio.ensure_future(api.get_devices())
-    await asyncio.sleep(0)  # the poll takes the lock
-    assert await asyncio.wait_for(api.set_mode("d1", 9), 1) is False
+    await asyncio.sleep(0)  # the poll takes the lock, and hangs
+    assert await asyncio.wait_for(api.set_mode("d1", 9), 1) is True
     with pytest.raises(GoodHomeConnectionError):
         await asyncio.wait_for(poll, 2)
+
+
+async def test_stuck_command_gives_up(short_deadline) -> None:
+    api = make_api({"socket.io": [HangingResp(200)]}, logged_in=True)
+    assert await asyncio.wait_for(api.set_mode("d1", 9), 1) is False
+
+
+async def test_errors_never_carry_the_account_or_session_id() -> None:
+    """aiohttp errors quote the URL: userId and sid are in it."""
+    from aiohttp.client_reqrep import RequestInfo
+    from multidict import CIMultiDict, CIMultiDictProxy
+    from yarl import URL
+
+    api = make_api({}, logged_in=True)
+    api.sid = "abc123"
+    url = URL("https://shkf02.goodhome.com/socket.io-v2/?userId=u1&sid=abc123")
+    info = RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url)
+    errors = [
+        aiohttp.ClientResponseError(info, (), status=502, message="Bad Gateway"),
+        aiohttp.InvalidURL(url),
+        aiohttp.ClientPayloadError(f"Response payload is not completed for {url}"),
+    ]
+    for error in errors:
+        api._session = ScriptedSession({"socket.io": [error]})
+        with pytest.raises(GoodHomeConnectionError) as err:
+            await api.get_devices()
+        message = str(err.value)
+        assert "u1" not in message and "abc123" not in message, message
+        assert type(error).__name__ in message
+
+
+async def test_read_errors_name_the_request_not_the_url() -> None:
+    for answer in (Resp(500), Resp(200, text="not json")):
+        api = make_api({"socket.io": [SOCKET], "/devices": [answer]}, logged_in=True)
+        with pytest.raises(GoodHomeConnectionError, match="devices list") as err:
+            await api.get_devices()
+        assert "u1" not in str(err.value)

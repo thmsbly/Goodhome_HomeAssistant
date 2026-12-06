@@ -6,6 +6,7 @@ from typing import Any
 from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -21,6 +22,7 @@ from .const import (
     CONF_POWER_OVERRIDES,
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
     MAX_POWER,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
@@ -31,9 +33,9 @@ from .models import async_get_goodhome_session
 
 _LOGGER = logging.getLogger(__name__)
 
-DOMAIN = "goodhome"
 CONF_DEVICE = "device"
 CONF_POWER = "power"
+
 
 class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for GoodHome."""
@@ -46,7 +48,7 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Try to log in. Return an error key for the form, or None on success."""
         session = async_get_goodhome_session(self.hass)
         try:
-            await GoodHomeAPI(session, None, None, email, password).login()
+            await GoodHomeAPI(session, email, password).login()
         except GoodHomeAuthError:
             return "invalid_auth"
         except GoodHomeConnectionError:
@@ -56,6 +58,18 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return "unknown"
         return None
 
+    async def _async_abort_if_account_configured(self, email: str) -> None:
+        """Abort if this account already has an entry.
+
+        Emails are case-insensitive: Me@x.com and me@x.com are the same
+        account. Older entries keep their original unique_id, hence the loop.
+        """
+        await self.async_set_unique_id(email.lower())
+        self._abort_if_unique_id_configured()
+        for entry in self._async_current_entries(include_ignore=False):
+            if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
+                raise AbortFlow("already_configured")
+
     async def async_step_user(self, user_input=None):
         """Handle the initial step."""
         errors = {}
@@ -63,14 +77,7 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = user_input[CONF_EMAIL].strip()
             password = user_input[CONF_PASSWORD]
-
-            # Emails are case-insensitive: Me@x.com and me@x.com are the same account.
-            # Older entries keep their original unique_id, hence the loop.
-            await self.async_set_unique_id(email.lower())
-            self._abort_if_unique_id_configured()
-            for entry in self._async_current_entries(include_ignore=False):
-                if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
-                    return self.async_abort(reason="already_configured")
+            await self._async_abort_if_account_configured(email)
 
             # Test the login
             if error := await self._async_validate_login(email, password):
@@ -99,11 +106,7 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_import(self, import_data: dict):
         """Import the account from configuration.yaml (YAML setup is retired)."""
         email = import_data[CONF_EMAIL].strip()
-        await self.async_set_unique_id(email.lower())
-        self._abort_if_unique_id_configured()
-        for entry in self._async_current_entries(include_ignore=False):
-            if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
-                return self.async_abort(reason="already_configured")
+        await self._async_abort_if_account_configured(email)
 
         if error := await self._async_validate_login(email, import_data[CONF_PASSWORD]):
             return self.async_abort(reason=error)

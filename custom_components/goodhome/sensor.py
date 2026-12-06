@@ -1,6 +1,4 @@
 """GoodHome Sensor Platform."""
-import logging
-
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -18,7 +16,8 @@ from .entity import (
     rated_power_watts,
 )
 
-_LOGGER = logging.getLogger(__name__)
+# Read from the coordinator: no requests of their own
+PARALLEL_UPDATES = 0
 
 _C = UnitOfTemperature.CELSIUS
 _T = SensorDeviceClass.TEMPERATURE
@@ -47,7 +46,7 @@ SENSORS = [
 DISABLED_BY_DEFAULT = {"comfort_temp", "eco_temp", "antifreeze_temp"}
 
 
-def _entities(coordinator, api, device, power_overrides=None):
+def _entities(coordinator, device, power_overrides=None):
     entities = [GoodHomeSensor(coordinator, device, *spec) for spec in SENSORS]
     for entity in entities:
         entity._power_override = (power_overrides or {}).get(device["id"])
@@ -58,13 +57,11 @@ def _entities(coordinator, api, device, power_overrides=None):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     power_overrides = entry.options.get(CONF_POWER_OVERRIDES)
     async_add_devices(
         entry,
-        coordinator,
         async_add_entities,
-        lambda device: _entities(coordinator, api, device, power_overrides),
+        lambda coordinator, api, device: _entities(coordinator, device, power_overrides),
     )
 
 
@@ -105,8 +102,6 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
         self._attr_state_class = state_class
         self._attr_entity_category = entity_category
 
-
-
     @property
     def native_value(self):
         """Return the state of the sensor."""
@@ -129,7 +124,7 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
                 return state.get("dutyCycle")
             elif self._sensor_type == "power_consumption":
                 # Power draw: duty_cycle (%) * rated power (W)
-                duty_cycle = state.get("dutyCycle", 0)
+                duty_cycle = state.get("dutyCycle")
                 # Power from the options, else read from the model
                 power_watts = rated_power_watts(state, self._power_override)
 

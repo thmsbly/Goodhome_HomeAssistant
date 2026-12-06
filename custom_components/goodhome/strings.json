@@ -25,7 +25,10 @@
     },
     "abort": {
       "already_configured": "This GoodHome account is already configured",
-      "reauth_successful": "Password updated, GoodHome is reconnecting"
+      "reauth_successful": "Password updated, GoodHome is reconnecting",
+      "invalid_auth": "Invalid credentials",
+      "cannot_connect": "Cannot connect to GoodHome",
+      "unknown": "Unknown error"
     }
   },
   "options": {
@@ -101,12 +104,7 @@
         "name": "Device information"
       },
       "self_learning_days": {
-        "name": "Auto-Learning Days",
-        "state_attributes": {
-          "description": {
-            "name": "Learning period: 14 days"
-          }
-        }
+        "name": "Auto-Learning Days"
       },
       "absence_end": {
         "name": "Absence end"
@@ -121,9 +119,6 @@
       }
     },
     "binary_sensor": {
-      "heating": {
-        "name": "Heating"
-      },
       "connectivity": {
         "name": "Connectivity"
       },

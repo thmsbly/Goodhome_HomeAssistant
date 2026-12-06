@@ -12,21 +12,23 @@ from .entity import (
     GoodHomeEntity,
     account_device_info,
     async_add_devices,
+    climate_unique_id,
     in_absence,
 )
+from .services import SERVICE_END_ABSENCE
 
-SERVICE_END_ABSENCE = "end_absence"
+# One press at a time: each sends commands through the thermostats
+PARALLEL_UPDATES = 1
 
 
-def _entities(coordinator, device):
+def _entities(coordinator, api, device):
     return [GoodHomeEndAbsenceButton(coordinator, device)]
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    coordinator = entry.runtime_data.coordinator
-    async_add_entities([GoodHomeEndAllAbsencesButton(coordinator, entry.entry_id)])
-    async_add_devices(entry, coordinator, async_add_entities, lambda device: _entities(coordinator, device))
+    async_add_entities([GoodHomeEndAllAbsencesButton(entry.runtime_data.coordinator, entry.entry_id)])
+    async_add_devices(entry, async_add_entities, _entities)
 
 
 async def _async_end_absences(hass, device_ids: list[str]) -> None:
@@ -39,7 +41,7 @@ async def _async_end_absences(hass, device_ids: list[str]) -> None:
     entity_ids = [
         entity_id
         for device_id in device_ids
-        if (entity_id := registry.async_get_entity_id("climate", DOMAIN, f"goodhome_climate_{device_id}"))
+        if (entity_id := registry.async_get_entity_id("climate", DOMAIN, climate_unique_id(device_id)))
     ]
     if not entity_ids:
         raise HomeAssistantError("The thermostat of this radiator was not found")
