@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- CI type-checks the integration with mypy against Home Assistant's type hints; Dependabot keeps mypy up to date
+
 ## [2.3.0] - 2026-12-06
 
 ### Added

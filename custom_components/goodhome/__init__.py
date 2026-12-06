@@ -12,13 +12,19 @@ from homeassistant.helpers import (
     device_registry as dr,
     issue_registry as ir,
 )
+from homeassistant.helpers.typing import UNDEFINED
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 import voluptuous as vol
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN
 from .entity import account_identifier, async_get_radiator_device, device_versions
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
-from .models import GoodHomeConfigEntry, GoodHomeData, async_get_goodhome_session
+from .models import (
+    GoodHomeConfigEntry,
+    GoodHomeCoordinator,
+    GoodHomeData,
+    async_get_goodhome_session,
+)
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,10 +61,10 @@ def _create_coordinator(
     entry: GoodHomeConfigEntry,
     api: GoodHomeAPI,
     scan_interval: int = DEFAULT_SCAN_INTERVAL,
-) -> DataUpdateCoordinator:
+) -> GoodHomeCoordinator:
     """Create the coordinator polling the GoodHome cloud."""
 
-    async def async_update_data():
+    async def async_update_data() -> list[dict]:
         """Fetch data from API."""
         try:
             return await api.get_devices()
@@ -125,7 +131,9 @@ def _create_yaml_issue(hass: HomeAssistant, issue_id: str, **placeholders: str) 
 async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> bool:
     """Set up GoodHome from a config entry."""
     api = GoodHomeAPI(
-        async_get_goodhome_session(hass), entry.data.get(CONF_EMAIL), entry.data.get(CONF_PASSWORD)
+        async_get_goodhome_session(hass),
+        entry.data.get(CONF_EMAIL, ""),
+        entry.data.get(CONF_PASSWORD, ""),
     )
     try:
         await api.login()
@@ -155,7 +163,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> 
 
 @callback
 def _async_sync_device_versions(
-    hass: HomeAssistant, entry: GoodHomeConfigEntry, coordinator: DataUpdateCoordinator
+    hass: HomeAssistant, entry: GoodHomeConfigEntry, coordinator: GoodHomeCoordinator
 ) -> None:
     """Keep model and firmware on the device page current (HA reads them only once)."""
     registry = dr.async_get(hass)
@@ -165,13 +173,20 @@ def _async_sync_device_versions(
             continue  # created when its entities are added
         # From the cloud data, not a DeviceInfo: since HA 2026.12 those are
         # dataclasses, and reading them as dicts stops working in 2027.12
-        changes = {
-            key: value
-            for key, value in device_versions(device.get("state")).items()
+        versions = device_versions(device.get("state"))
+        changed = {
+            key
+            for key, value in versions.items()
             if value is not None and getattr(registered, key) != value
         }
-        if changes:
-            registry.async_update_device(registered.id, **changes)
+        if changed:
+            # Only what changed: a version the cloud left out stays as it was
+            registry.async_update_device(
+                registered.id,
+                model=versions["model"] if "model" in changed else UNDEFINED,
+                sw_version=versions["sw_version"] if "sw_version" in changed else UNDEFINED,
+                hw_version=versions["hw_version"] if "hw_version" in changed else UNDEFINED,
+            )
 
 
 async def async_remove_config_entry_device(

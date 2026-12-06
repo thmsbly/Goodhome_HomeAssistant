@@ -1,5 +1,6 @@
 """Support for GoodHome Select entities."""
 import logging
+from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.util import dt as dt_util
@@ -125,7 +126,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         mode_value = TARGET_MODES[option]
         # An absence needs an end time: sent alone, the mode kept the radiator's
         # old end, often long past, and the absence ended at once.
-        parameters = {"targetMode": mode_value}
+        parameters: dict[str, Any] = {"targetMode": mode_value}
         if option == "short_absence":
             parameters = {
                 "overrideTime": cloud_time(dt_util.utcnow() + DEFAULT_SHORT_ABSENCE),

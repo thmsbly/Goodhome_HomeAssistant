@@ -12,12 +12,15 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .goodhome_api import GoodHomeAPI
 
+# Polls the account: one dict per radiator (id, name, connected, state...)
+GoodHomeCoordinator = DataUpdateCoordinator[list[dict[str, Any]]]
+
 
 @dataclass
 class GoodHomeData:
     """What the platforms, services and options flow need from a loaded entry."""
 
-    coordinator: DataUpdateCoordinator
+    coordinator: GoodHomeCoordinator
     api: GoodHomeAPI
     # Options at load time: changing the options reloads the entry
     options: dict[str, Any] = field(default_factory=dict)

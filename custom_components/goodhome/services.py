@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
@@ -18,7 +19,7 @@ from .goodhome_api import GoodHomeError
 try:
     from homeassistant.helpers.service import async_register_platform_entity_service
 except ImportError:  # Older Home Assistant: registered by the climate platform
-    async_register_platform_entity_service = None
+    async_register_platform_entity_service = None  # type: ignore[assignment]
 
 SERVICE_IDENTIFY_DEVICE = "identify_device"
 SERVICE_SET_SHORT_ABSENCE = "set_short_absence"
@@ -51,7 +52,7 @@ def _long_absence_end(value):
 
 
 # Thermostat actions: (action, fields, GoodHomeClimate method)
-CLIMATE_SERVICES = (
+CLIMATE_SERVICES: tuple[tuple[str, dict[str | vol.Marker, Any], str], ...] = (
     (
         SERVICE_SET_SHORT_ABSENCE,
         {vol.Required(ATTR_DURATION): _short_absence_duration},

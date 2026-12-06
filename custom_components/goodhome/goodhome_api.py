@@ -68,11 +68,11 @@ class GoodHomeAPI:
         self._session = session
         self.user_id: str | None = None
         self.token: str | None = None
-        self.refresh_token = None
+        self.refresh_token: str | None = None
         self.email = email
         self.password = password
-        self.sid = None
-        self.token_expiry = None
+        self.sid: str | None = None
+        self.token_expiry: float | None = None
         self._lock = asyncio.Lock()
         # ETag/Last-Modified cache (HTTP 304)
         self._cache: dict[str, Any] = {}

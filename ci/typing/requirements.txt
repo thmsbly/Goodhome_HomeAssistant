@@ -1,0 +1,2 @@
+# Type checker used by CI, with the Home Assistant from requirements_test.txt
+mypy==2.4.1
