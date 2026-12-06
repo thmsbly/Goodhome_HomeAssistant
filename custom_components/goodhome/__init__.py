@@ -1,28 +1,27 @@
 """GoodHome integration for Home Assistant."""
-import logging
 from datetime import timedelta
-
-import voluptuous as vol
+import logging
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
     HomeAssistantError,
     ServiceValidationError,
 )
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
     issue_registry as ir,
 )
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+import voluptuous as vol
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-from .entity import goodhome_device_info
+from .entity import async_get_radiator_device, goodhome_device_info
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
 from .models import GoodHomeConfigEntry, GoodHomeData, async_get_goodhome_session
 
@@ -183,18 +182,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     entry.async_on_unload(
-        coordinator.async_add_listener(lambda: _async_sync_device_versions(hass, coordinator))
+        coordinator.async_add_listener(lambda: _async_sync_device_versions(hass, entry, coordinator))
     )
 
     return True
 
 
 @callback
-def _async_sync_device_versions(hass: HomeAssistant, coordinator: DataUpdateCoordinator) -> None:
+def _async_sync_device_versions(
+    hass: HomeAssistant, entry: GoodHomeConfigEntry, coordinator: DataUpdateCoordinator
+) -> None:
     """Keep model and firmware on the device page current (HA reads them only once)."""
     registry = dr.async_get(hass)
     for device in coordinator.data or []:
-        registered = registry.async_get_device(identifiers={(DOMAIN, device["id"])})
+        registered = async_get_radiator_device(hass, entry.entry_id, device["id"])
         if registered is None:
             continue  # created when its entities are added
         info = goodhome_device_info(device["id"], device["name"], device.get("state"))

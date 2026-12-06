@@ -3,18 +3,19 @@ from __future__ import annotations
 
 import copy
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.goodhome import async_remove_config_entry_device
+from custom_components.goodhome.entity import async_get_radiator_device
 
 from .conftest import DOMAIN, FakeGoodHomeAPI, setup_entry
 
 
 def device(hass: HomeAssistant, device_id: str) -> dr.DeviceEntry | None:
-    return dr.async_get(hass).async_get_device(identifiers={(DOMAIN, device_id)})
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    return async_get_radiator_device(hass, entry.entry_id, device_id)
 
 
 def entities_of(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry]:

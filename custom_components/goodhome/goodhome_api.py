@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 import json as jsonlib
 import logging
 import time
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
 from typing import Any
 
 import aiohttp
@@ -109,7 +109,7 @@ class GoodHomeAPI:
                 **kwargs,
             ) as resp:
                 response = _Response(resp.status, await resp.text(), dict(resp.headers))
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             # str(), not repr(): the repr of a ClientResponseError carries the
             # request headers, so the access token would end up in the logs
             # and in the diagnostics download.

@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous as vol
 
 from custom_components.goodhome.goodhome_api import (
     GoodHomeAuthError,
@@ -127,7 +128,7 @@ async def test_options_poll_interval_bounds(
     await setup_entry(hass, config_entry)
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
-    with pytest.raises(Exception):  # rejected by the form schema
+    with pytest.raises((vol.Invalid, HomeAssistantError)):  # rejected by the form schema
         await hass.config_entries.options.async_configure(result["flow_id"], {"scan_interval": interval})
 
 

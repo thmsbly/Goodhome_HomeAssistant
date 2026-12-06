@@ -1,20 +1,25 @@
 """Tests for the entities, driven through Home Assistant service calls."""
 from __future__ import annotations
 
+from datetime import UTC
 import json
 from pathlib import Path
-
-import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.components.climate import HVACMode
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous as vol
 
 from custom_components.goodhome.climate import GoodHomeClimate
-from custom_components.goodhome.select import TARGET_MODE_OPTIONS, TARGET_MODES, TARGET_MODES_REVERSE
+from custom_components.goodhome.select import (
+    TARGET_MODE_OPTIONS,
+    TARGET_MODES,
+    TARGET_MODES_REVERSE,
+)
 
 from .conftest import DOMAIN, FakeGoodHomeAPI, setup_entry
 
@@ -133,10 +138,10 @@ async def test_climate_temperatures_in_celsius(hass: HomeAssistant, loaded: Fake
 async def test_climate_short_absence_for_a_duration(
     hass: HomeAssistant, loaded: FakeGoodHomeAPI
 ) -> None:
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
 
     def apply(device_id, parameters):
         loaded.devices[0]["state"].update(parameters)
@@ -151,7 +156,7 @@ async def test_climate_short_absence_for_a_duration(
     assert parameters["targetMode"] == 12
     until = parameters["overrideTime"]
     assert until.endswith(".000Z")  # same format as the cloud
-    end = datetime.strptime(until, "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=timezone.utc)
+    end = datetime.strptime(until, "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=UTC)
     assert timedelta(hours=8) - timedelta(seconds=1) <= end - before <= timedelta(hours=8, minutes=1)
     assert hass.states.get(climate).attributes["preset_mode"] == "away"
 
@@ -170,16 +175,16 @@ async def test_climate_short_absence_rejects_out_of_range(
     hass: HomeAssistant, loaded: FakeGoodHomeAPI, duration
 ) -> None:
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
-    with pytest.raises(Exception):
+    with pytest.raises((vol.Invalid, HomeAssistantError)):
         await call(hass, DOMAIN, "set_short_absence", climate, duration=duration)
     loaded.set_parameters.assert_not_called()
 
 
 def _sent_end(loaded: FakeGoodHomeAPI, key: str):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     _, parameters = loaded.set_parameters.call_args.args
-    return datetime.strptime(parameters[key], "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=timezone.utc)
+    return datetime.strptime(parameters[key], "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=UTC)
 
 
 @pytest.mark.parametrize("duration", [{"hours": 1}, {"days": 3}])
@@ -235,7 +240,7 @@ async def test_climate_long_absence_rejects_past_or_far_dates(
     from homeassistant.util import dt as dt_util
 
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
-    with pytest.raises(Exception):
+    with pytest.raises((vol.Invalid, HomeAssistantError)):
         await call(hass, DOMAIN, "set_long_absence", climate, until=(dt_util.now() + timedelta(days=days)).isoformat())
     loaded.set_parameters.assert_not_called()
 
@@ -281,12 +286,12 @@ async def test_select_long_absence_needs_a_future_end(hass: HomeAssistant, loade
 
 async def test_cloud_times_are_local_labelled_utc(hass: HomeAssistant) -> None:
     """Sent until 19:20Z, a Paris radiator reported 20:20Z: local time, labelled UTC."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from custom_components.goodhome.entity import cloud_time, read_cloud_time
 
     await hass.config.async_set_time_zone("Europe/Paris")
-    sent = datetime(2026, 12, 5, 19, 20, 16, tzinfo=timezone.utc)
+    sent = datetime(2026, 12, 5, 19, 20, 16, tzinfo=UTC)
     assert cloud_time(sent) == "2026-12-05T19:20:16.000Z"
     assert read_cloud_time("2026-12-05T20:20:16.000Z") == sent
     assert read_cloud_time("1970-01-01T00:00:00.000Z") is not None
@@ -470,7 +475,7 @@ async def test_select_uses_stable_keys(hass: HomeAssistant, loaded: FakeGoodHome
 
 async def test_select_rejects_old_french_labels(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     select = entity_id(hass, "select", "goodhome_target_mode_d1")
-    with pytest.raises(Exception):
+    with pytest.raises((vol.Invalid, HomeAssistantError)):
         await call(hass, "select", "select_option", select, option="Forcé Confort")
     loaded.set_parameter.assert_not_called()
 

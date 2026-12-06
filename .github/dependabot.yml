@@ -1,0 +1,18 @@
+# Weekly pull requests for outdated GitHub Actions, the newest test kit and the linter
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Only these folders: requirements_test.txt stays on an older Home Assistant
+  - package-ecosystem: pip
+    directories:
+      - /ci/latest
+      - /ci/lint
+    schedule:
+      interval: weekly

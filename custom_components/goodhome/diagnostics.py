@@ -9,7 +9,6 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
-
 # Removed from the file: credentials, tokens, and anything that locates the home.
 # The entry title and unique_id contain the email.
 TO_REDACT = {

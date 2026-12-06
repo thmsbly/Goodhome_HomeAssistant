@@ -7,10 +7,9 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 
-from .const import CONF_POWER_OVERRIDES, DOMAIN
+from .const import CONF_POWER_OVERRIDES
 from .entity import (
     GoodHomeEntity,
     absence_end,
@@ -83,7 +82,7 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
         "self_learning", "self_learning_improve", "self_learning_days", "connected",
         "device_id", "antifreeze_temp", "override_temp",
     })
-    
+
     def __init__(
         self,
         coordinator,
@@ -105,9 +104,9 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
         self._attr_device_class = device_class
         self._attr_state_class = state_class
         self._attr_entity_category = entity_category
-        
-    
-    
+
+
+
     @property
     def native_value(self):
         """Return the state of the sensor."""
@@ -151,14 +150,14 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
             elif self._sensor_type == "absence_end":
                 return absence_end(state)
         return None
-    
+
     @property
     def extra_state_attributes(self):
         """Return extra state attributes."""
         device = self._get_device()
         if device and device.get("state"):
             state = device["state"]
-            
+
             # Attributes specific to the device_info sensor
             if self._sensor_type == "device_info":
                 code_name = state.get("codeName", "")
@@ -178,7 +177,7 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
                     "device_id": self._device_id,
                 }
                 return attrs
-            
+
             # Common attributes for the other sensors
             return {
                 "firmware_version": state.get("fwVer"),

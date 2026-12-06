@@ -1,0 +1,2 @@
+# Linter used by CI and pre-commit (keep .pre-commit-config.yaml on the same version)
+ruff==0.17.6

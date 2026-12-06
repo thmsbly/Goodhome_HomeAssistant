@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- 🐛 The device page update used `async_get_device`, deprecated in Home Assistant 2026.10 and removed in 2027.8. Radiators are now looked up with `async_get_device_by_identifier` when Home Assistant has it
+
+### Technical
+- CI also runs the tests on the newest test kit (recent Home Assistant, Python 3.14) and lints with ruff; Dependabot keeps the GitHub Actions, the newest test kit and ruff up to date
+- `.pre-commit-config.yaml` runs the same ruff check before each commit
+
 ## [2.0.0] - 2026-12-04
 
 ### ⚠️ Breaking changes
