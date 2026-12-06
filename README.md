@@ -116,10 +116,10 @@ An entity becomes unavailable when its radiator is offline or the GoodHome cloud
 |--------|--------------|-------------------------------|
 | **Comfort** | forced comfort (9) | 9, 60 |
 | **Eco** | forced eco (10) | 4, 10, 30, 61 |
-| **Manual** | manual comfort (1) | 1, 2, 3, 8, 70, and any unknown mode |
+| **Manual** | manual comfort (1) | 1, 2, 3, 8, 70 |
 | **Away** | short absence (12) for 8 hours | 5, 12 |
 
-The numbers are the radiator modes described in [Modes](#-modes-targetmode).
+The numbers are the radiator modes described in [Modes](#-modes-targetmode). In any other mode (0, which only lasts until the radiator picks its schedule's mode, or an [unknown mode](#unknown-modes)) the thermostat shows no preset.
 
 **Current action**: **Heating** while the radiator draws power (duty cycle above 0), otherwise **Idle** (or **Off** in frost protection).
 
@@ -162,7 +162,7 @@ Its `target_mode_value` attribute holds the raw mode number reported by the radi
 | `sensor.<radiator>_eco_temperature` ¹ | °C | Eco setpoint |
 | `sensor.<radiator>_antifreeze_temperature` ¹ | °C | Frost protection setpoint |
 | `sensor.<radiator>_auto_learning_days` | d | Self-learning progress, 0 to 14 days (diagnostic) |
-| `sensor.<radiator>_device_information` | | Model, with type, power, power source and versions as attributes (diagnostic) |
+| `sensor.<radiator>_device_information` | | Firmware and hardware versions (e.g. `FW: 1.2.3 \| HW: 2`), with the model, type, rated power, power source and radiator id as attributes (diagnostic) |
 
 ¹ Read-only copies of the number entities, disabled by default on new installs. Enable them in the entity settings if you want them.
 
@@ -312,7 +312,7 @@ data:
 
 ### Unknown modes
 
-Some radiators report modes that aren't documented anywhere. For those the selector shows **unknown** and the thermostat shows the **Manual** preset; the raw number is in the selector's `target_mode_value` attribute.
+Some radiators report modes that aren't documented anywhere. For those the selector shows **unknown** and the thermostat shows no preset; the raw number is in the selector's `target_mode_value` attribute.
 
 Mode **71** has been seen on a radiator following its schedule. It lasted about 2 minutes before a switch to comfort or to eco after no presence, with the comfort target and the radiator heating hard. It looks like preheating before a comfort period, but this isn't confirmed. If you see it or another unknown mode, please open an issue with what the radiator was doing.
 
@@ -338,7 +338,7 @@ Ready-made automations: click a button to import one into your Home Assistant, t
 
 The first two work best together: the radiators drop to eco when everybody leaves, and go back to their schedule as soon as someone returns. The zone counts the people (person entities) who are home, located for example by the Companion app on their phone.
 
-For the holidays blueprint, all-day events work too: an event from the 20th to the 26th ends at midnight between the 26th and the 27th, so the absence ends at 21:00 on the 26th with 3 hours of preheat. The event must end within a year.
+For the holidays blueprint, all-day events work too: an event from the 20th to the 26th ends at midnight between the 26th and the 27th, so the absence ends at 21:00 on the 26th with 3 hours of preheat. The event must end within a year, and last longer than the preheat time: otherwise `goodhome.set_long_absence` refuses the end date, the radiators keep their mode and the automation's trace shows the error.
 
 The blueprint files are in [`blueprints/automation/goodhome`](blueprints/automation/goodhome).
 
@@ -434,7 +434,7 @@ A temperature change on the thermostat (from a dashboard, an automation or a voi
 ### The mode selector shows "unknown"
 The radiator reports a mode the integration doesn't know (see [Unknown modes](#unknown-modes)). The raw number is in the `target_mode_value` attribute.
 
-### "Can't be selected" when picking a mode
+### "Cannot be selected" when picking a mode
 `eco_auto_absence` and `auto_frost` are set by the radiator itself. Pick `default` or set the thermostat to **Auto** to go back to the schedule.
 
 ### "A long absence needs an end date"
@@ -467,8 +467,8 @@ Open an issue on [GitHub](https://github.com/thmsbly/Goodhome_HomeAssistant/issu
 
 - **Login**: email and password over the GoodHome Socket.io endpoint. The token is refreshed on its own; if GoodHome rejects the password, Home Assistant asks for a new one.
 - **Reading**: the radiator list and states come from the GoodHome REST API (v1) at each poll. ETag / HTTP 304 answers avoid downloading unchanged data.
-- **Commands**: `PATCH /v1/devices/{id}/state` with the parameters to change (e.g. `targetMode`, `targetTemp`, `overrideTime`).
-- **Safety**: requests don't follow HTTP redirects, each call gives up after 30 seconds, and the token never appears in logs or diagnostics.
+- **Commands**: `PATCH /v1/devices/{id}/state` with the parameters to change (e.g. `targetMode`, `overrideTime`). A temperature change sends `overrideTemp` with mode 8 (override). Commands go out one at a time, in order.
+- **Safety**: requests don't follow HTTP redirects, each call gives up after 30 seconds (not counting the wait for the call before it), and the token, the account id and the session id never appear in logs or diagnostics.
 - **Mode codes**: the mode numbers and the HVAC mode logic follow [ESPHome_GoodHome](https://github.com/Benichou34/ESPHome_GoodHome), which documents the radiator protocol.
 
 ## 🤝 Contributing
@@ -484,7 +484,13 @@ pip install -r requirements_test.txt
 pytest
 ```
 
-On every push and pull request, GitHub Actions runs the tests, `hassfest` (Home Assistant's validation) and the HACS validation.
+On every push and pull request, GitHub Actions runs:
+
+- the tests, twice: with the Home Assistant version pinned in `requirements_test.txt`, and with the newest test kit (`ci/latest/requirements.txt`, Python 3.14)
+- [ruff](https://docs.astral.sh/ruff/) (lint and import order, configured in `pyproject.toml`; `pre-commit install` runs it before each commit)
+- `hassfest` (Home Assistant's validation) and the HACS validation
+
+Pushing a `vX.Y.Z` tag that matches the version in `manifest.json` publishes a GitHub release, with that version's notes from the changelog. HACS installs releases.
 
 See [CHANGELOG.md](CHANGELOG.md) for the changes in each version.
 

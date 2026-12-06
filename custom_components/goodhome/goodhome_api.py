@@ -63,11 +63,11 @@ class GoodHomeAPI:
     socket.io session. The cloud needs no cookies: the session can be shared.
     """
 
-    def __init__(self, session: aiohttp.ClientSession, user_id=None, token=None, email=None, password=None):
-        """Initialize the API client."""
+    def __init__(self, session: aiohttp.ClientSession, email: str, password: str) -> None:
+        """Initialize the API client; login() gets the token."""
         self._session = session
-        self.user_id = user_id
-        self.token = token
+        self.user_id: str | None = None
+        self.token: str | None = None
         self.refresh_token = None
         self.email = email
         self.password = password
@@ -92,6 +92,22 @@ class GoodHomeAPI:
             "accept-language": "fr-FR,fr;q=0.9",
         }
 
+    def _describe(self, err: Exception) -> str:
+        """An error, safe for the logs and the diagnostics download.
+
+        Never repr(): a ClientResponseError's carries the request headers,
+        with the access token. Its str(), like some others, carries the URL,
+        with the account id and the socket.io session id: those are removed.
+        """
+        if isinstance(err, aiohttp.ClientResponseError):
+            text = f"HTTP {err.status} {err.message or ''}".strip()
+        else:
+            text = str(err)
+        for secret in (self.token, self.refresh_token, self.user_id, self.sid):
+            if secret:
+                text = text.replace(secret, "**REDACTED**")
+        return f"{type(err).__name__}: {text}" if text else type(err).__name__
+
     async def _send(self, method: str, url: str, **kwargs) -> _Response:
         """Send one HTTP request without following redirects.
 
@@ -110,12 +126,7 @@ class GoodHomeAPI:
             ) as resp:
                 response = _Response(resp.status, await resp.text(), dict(resp.headers))
         except (TimeoutError, aiohttp.ClientError) as err:
-            # str(), not repr(): the repr of a ClientResponseError carries the
-            # request headers, so the access token would end up in the logs
-            # and in the diagnostics download.
-            raise GoodHomeConnectionError(
-                f"Cannot reach GoodHome: {type(err).__name__}: {err}"
-            ) from err
+            raise GoodHomeConnectionError(f"Cannot reach GoodHome: {self._describe(err)}") from err
         except UnicodeDecodeError as err:
             raise GoodHomeConnectionError("GoodHome sent an unreadable response") from err
         if 300 <= response.status < 400 and response.status != 304:
@@ -156,20 +167,22 @@ class GoodHomeAPI:
             raise GoodHomeConnectionError(f"No token in GoodHome {path} response")
         return result
 
-    async def login(self) -> bool:
+    async def login(self) -> None:
         """Login with email and password to get a new token.
 
         Raises GoodHomeAuthError if the credentials are rejected and
         GoodHomeConnectionError if the cloud can't be reached.
         """
-        try:
-            async with asyncio.timeout(OPERATION_TIMEOUT), self._lock:
-                await self._login_locked()
-        except TimeoutError as err:
-            raise GoodHomeConnectionError(
-                f"GoodHome did not answer the login within {OPERATION_TIMEOUT}s"
-            ) from err
-        return True
+        # The lock first: waiting for another call to finish doesn't eat into
+        # this call's own time limit.
+        async with self._lock:
+            try:
+                async with asyncio.timeout(OPERATION_TIMEOUT):
+                    await self._login_locked()
+            except TimeoutError as err:
+                raise GoodHomeConnectionError(
+                    f"GoodHome did not answer the login within {OPERATION_TIMEOUT}s"
+                ) from err
 
     async def _login_locked(self) -> None:
         if not self.email or not self.password:
@@ -274,17 +287,25 @@ class GoodHomeAPI:
         except _Unauthorized as err:
             raise GoodHomeAuthError("GoodHome rejected the renewed token") from err
 
-    async def _get_cached(self, cache_key: str, url: str, parse: Callable[[Any], Any]) -> Any:
-        """GET with ETag / Last-Modified support (HTTP 304)."""
-        try:
-            async with asyncio.timeout(OPERATION_TIMEOUT), self._lock:
-                return await self._get_cached_locked(cache_key, url, parse)
-        except TimeoutError as err:
-            raise GoodHomeConnectionError(
-                f"GoodHome did not answer within {OPERATION_TIMEOUT}s"
-            ) from err
+    async def _get_cached(
+        self, cache_key: str, url: str, label: str, parse: Callable[[Any], Any]
+    ) -> Any:
+        """GET with ETag / Last-Modified support (HTTP 304).
 
-    async def _get_cached_locked(self, cache_key: str, url: str, parse: Callable[[Any], Any]) -> Any:
+        label names the request in errors: URLs carry the account id.
+        """
+        async with self._lock:
+            try:
+                async with asyncio.timeout(OPERATION_TIMEOUT):
+                    return await self._get_cached_locked(cache_key, url, label, parse)
+            except TimeoutError as err:
+                raise GoodHomeConnectionError(
+                    f"GoodHome did not send the {label} within {OPERATION_TIMEOUT}s"
+                ) from err
+
+    async def _get_cached_locked(
+        self, cache_key: str, url: str, label: str, parse: Callable[[Any], Any]
+    ) -> Any:
         """Body of _get_cached, run under the lock."""
         conditional = {}
         if cache_key in self._cache:
@@ -298,12 +319,12 @@ class GoodHomeAPI:
         if response.status == 304 and cache_key in self._cache:
             return self._cache[cache_key]
         if not response.ok:
-            raise GoodHomeConnectionError(f"GET {url} failed (HTTP {response.status})")
+            raise GoodHomeConnectionError(f"Reading the {label} failed (HTTP {response.status})")
 
         try:
             result = parse(response.json())
         except (ValueError, AttributeError, TypeError) as err:
-            raise GoodHomeConnectionError(f"Invalid JSON from {url}") from err
+            raise GoodHomeConnectionError(f"Invalid {label} from GoodHome") from err
 
         if "ETag" in response.headers:
             self._etags[cache_key] = response.headers["ETag"]
@@ -312,17 +333,11 @@ class GoodHomeAPI:
         self._cache[cache_key] = result
         return result
 
-    def _invalidate_cache(self, device_id=None) -> None:
-        """Invalidate cache for a device or all devices."""
-        if device_id:
-            cache_key = f"device_{device_id}"
-            self._cache.pop(cache_key, None)
-            self._etags.pop(cache_key, None)
-            self._last_modified.pop(cache_key, None)
-        else:
-            self._cache.clear()
-            self._etags.clear()
-            self._last_modified.clear()
+    def _clear_cache(self) -> None:
+        """Forget the cached responses: the next read fetches them again."""
+        self._cache.clear()
+        self._etags.clear()
+        self._last_modified.clear()
 
     # ------------------------------------------------------------------
     # Reading
@@ -343,15 +358,8 @@ class GoodHomeAPI:
         return await self._get_cached(
             f"devices_{self.user_id}",
             f"{BASE_URL}/v1/users/{self.user_id}/devices",
+            "devices list",
             lambda data: [self._parse_device(d) for d in data.get("devices", [])],
-        )
-
-    async def get_device(self, device_id) -> dict:
-        """Get a specific device. Raises GoodHomeError on failure."""
-        return await self._get_cached(
-            f"device_{device_id}",
-            f"{BASE_URL}/v1/devices/{device_id}/",
-            self._parse_device,
         )
 
     # ------------------------------------------------------------------
@@ -362,15 +370,15 @@ class GoodHomeAPI:
         """PATCH device parameters. Returns True on success."""
         url = f"{BASE_URL}/v1/devices/{device_id}/state"
         try:
-            async with asyncio.timeout(OPERATION_TIMEOUT), self._lock:
+            # The lock first, as in login()
+            async with self._lock, asyncio.timeout(OPERATION_TIMEOUT):
                 try:
                     response = await self._request_locked(
                         "PATCH", url, json={"parameters": parameters}
                     )
                 finally:
-                    # Polling reads the devices_<user> list, not device_<id>:
-                    # drop everything so the next refresh sees the new state.
-                    self._invalidate_cache()
+                    # The next refresh must read the new state, not a 304
+                    self._clear_cache()
         except TimeoutError:
             _LOGGER.error(
                 "Failed to set %s on device %s: no answer within %ss",

@@ -1,6 +1,4 @@
 """GoodHome Binary Sensor Platform."""
-import logging
-
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
@@ -9,7 +7,8 @@ from homeassistant.const import EntityCategory
 
 from .entity import GoodHomeEntity, as_bool, async_add_devices
 
-_LOGGER = logging.getLogger(__name__)
+# Read from the coordinator: no requests of their own
+PARALLEL_UPDATES = 0
 
 # (type, translation key, device class)
 BINARY_SENSORS = [
@@ -25,10 +24,7 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
-    async_add_devices(
-        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
-    )
+    async_add_devices(entry, async_add_entities, _entities)
 
 
 class GoodHomeBinarySensor(GoodHomeEntity, BinarySensorEntity):
@@ -48,7 +44,6 @@ class GoodHomeBinarySensor(GoodHomeEntity, BinarySensorEntity):
         self._attr_has_entity_name = True
         self._attr_unique_id = f"goodhome_{device['id']}_{sensor_type}"
         self._attr_device_class = device_class
-
 
     @property
     def available(self):

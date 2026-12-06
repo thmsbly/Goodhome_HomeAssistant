@@ -24,7 +24,10 @@
     },
     "abort": {
       "already_configured": "Ce compte GoodHome est déjà configuré",
-      "reauth_successful": "Mot de passe mis à jour, reconnexion à GoodHome"
+      "reauth_successful": "Mot de passe mis à jour, reconnexion à GoodHome",
+      "invalid_auth": "Identifiants invalides",
+      "cannot_connect": "Impossible de se connecter à GoodHome",
+      "unknown": "Erreur inconnue"
     }
   },
   "options": {
@@ -100,12 +103,7 @@
         "name": "Informations appareil"
       },
       "self_learning_days": {
-        "name": "Jours d'apprentissage",
-        "state_attributes": {
-          "description": {
-            "name": "Période d'apprentissage : 14 jours"
-          }
-        }
+        "name": "Jours d'apprentissage"
       },
       "absence_end": {
         "name": "Fin d'absence"
@@ -120,9 +118,6 @@
       }
     },
     "binary_sensor": {
-      "heating": {
-        "name": "Chauffage"
-      },
       "connectivity": {
         "name": "Connectivité"
       },

@@ -272,7 +272,7 @@ async def test_select_long_absence_needs_a_future_end(hass: HomeAssistant, loade
     await refresh(hass)
     with pytest.raises(HomeAssistantError, match="set_long_absence"):
         await call(hass, "select", "select_option", select, option="long_absence")
-    loaded.set_parameter.assert_not_called()
+    loaded.set_parameters.assert_not_called()
     assert hass.states.get(select).state == "forced_comfort"
 
     # The cloud reports local time labelled "Z"
@@ -280,7 +280,7 @@ async def test_select_long_absence_needs_a_future_end(hass: HomeAssistant, loade
     state["holidayTimeout"] = future
     await refresh(hass)
     await call(hass, "select", "select_option", select, option="long_absence")
-    loaded.set_parameter.assert_called_once_with("d1", "targetMode", 5)
+    loaded.set_parameters.assert_called_once_with("d1", {"targetMode": 5})
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -469,7 +469,7 @@ async def test_select_uses_stable_keys(hass: HomeAssistant, loaded: FakeGoodHome
     assert state.attributes["options"] == TARGET_MODE_OPTIONS
 
     await call(hass, "select", "select_option", select, option="forced_eco")
-    loaded.set_parameter.assert_called_with("d1", "targetMode", 10)
+    loaded.set_parameters.assert_called_with("d1", {"targetMode": 10})
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -477,7 +477,7 @@ async def test_select_rejects_old_french_labels(hass: HomeAssistant, loaded: Fak
     select = entity_id(hass, "select", "goodhome_target_mode_d1")
     with pytest.raises((vol.Invalid, HomeAssistantError)):
         await call(hass, "select", "select_option", select, option="Forcé Confort")
-    loaded.set_parameter.assert_not_called()
+    loaded.set_parameters.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -497,7 +497,7 @@ async def test_select_shows_radiator_modes_but_does_not_send_them(
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     with pytest.raises(HomeAssistantError):
         await call(hass, "select", "select_option", select, option=option)
-    loaded.set_parameter.assert_not_called()
+    loaded.set_parameters.assert_not_called()
     assert hass.states.get(select).state == "forced_comfort"
 
 
@@ -508,7 +508,7 @@ async def test_select_sends_schedule_modes(
     """A live radiator applied 61, about 100 s after the command."""
     select = entity_id(hass, "select", "goodhome_target_mode_d1")
     await call(hass, "select", "select_option", select, option=option)
-    loaded.set_parameter.assert_called_once_with("d1", "targetMode", value)
+    loaded.set_parameters.assert_called_once_with("d1", {"targetMode": value})
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -530,11 +530,11 @@ async def test_select_schedule_mode_confirmed_by_any_schedule_period(
     state["targetMode"] = 5
     await refresh(hass)
 
-    def apply(device_id, key, value):
+    def apply(device_id, parameters):
         state["targetMode"] = reported
         return True
 
-    loaded.set_parameter.side_effect = apply
+    loaded.set_parameters.side_effect = apply
     await call(hass, "select", "select_option", select, option=option)
     await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -901,3 +901,85 @@ async def test_account_device_holds_the_global_button(hass: HomeAssistant, loade
     assert device.entry_type is dr.DeviceEntryType.SERVICE
     assert device.name == "GoodHome"
     assert not await async_remove_config_entry_device(hass, entry, device)  # removed with the integration
+
+
+# ---------------------------------------------------------------- review fixes (2.1.1)
+
+
+async def test_power_unknown_without_duty_cycle(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    """No duty cycle reported: unknown, not a false 0 W in the energy data."""
+    salon = entity_id(hass, "sensor", "goodhome_d1_power_consumption")
+    del loaded.devices[0]["state"]["dutyCycle"]
+    await refresh(hass)
+    assert hass.states.get(salon).state == "unknown"
+
+
+@pytest.mark.parametrize("mode", [0, 71, 99])
+async def test_climate_no_preset_for_undecoded_modes(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, mode
+) -> None:
+    """0 is short-lived and 71 not decoded yet: no made-up "manual" preset."""
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    loaded.devices[0]["state"]["targetMode"] = mode
+    await refresh(hass)
+    assert hass.states.get(climate).attributes["preset_mode"] is None
+
+
+def _entity(hass: HomeAssistant, domain: str, entity_id: str):
+    from homeassistant.helpers.entity_component import DATA_INSTANCES
+
+    return hass.data[DATA_INSTANCES][domain].get_entity(entity_id)
+
+
+async def test_older_failed_command_keeps_the_newer_state(
+    hass: HomeAssistant, slow_confirm: FakeGoodHomeAPI
+) -> None:
+    """Off then on quickly: if "off" is refused after "on" was sent, the switch still shows on."""
+    import asyncio
+
+    switch = entity_id(hass, "switch", "goodhome_d1_window")  # off in the cloud
+    release = asyncio.Event()
+
+    async def slow_refusal(device_id, name, value):
+        if not value:
+            await release.wait()
+            return False
+        return True  # accepted; the cloud reports it later
+
+    slow_confirm.set_parameter.side_effect = slow_refusal
+    # Straight to the entity: newer Home Assistant queues service calls to the
+    # same platform (PARALLEL_UPDATES), but commands also come from elsewhere
+    entity = _entity(hass, "switch", switch)
+    turn_off = hass.async_create_task(entity.async_turn_off())
+    await asyncio.sleep(0)
+    await entity.async_turn_on()
+    release.set()
+    with pytest.raises(HomeAssistantError):
+        await turn_off
+    assert hass.states.get(switch).state == "on"  # still waiting for the cloud
+
+
+async def test_older_command_accepted_late_is_not_confirmed(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, caplog
+) -> None:
+    """A late answer to an older command doesn't replace the newer one's confirmation."""
+    import asyncio
+
+    comfort = entity_id(hass, "number", "goodhome_d1_comfTemp")
+    release = asyncio.Event()
+
+    async def setpoint(device_id, name, value):
+        if value == 21:
+            await release.wait()
+        loaded.devices[0]["state"][name] = value
+        return True
+
+    loaded.set_setpoint.side_effect = setpoint
+    entity = _entity(hass, "number", comfort)
+    first = hass.async_create_task(entity.async_set_native_value(21))
+    await asyncio.sleep(0)
+    await entity.async_set_native_value(22)
+    release.set()
+    await first
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "comfTemp=21.0" not in caplog.text  # never waited for
