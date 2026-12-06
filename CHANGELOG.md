@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-06
+
 ### Added
 - 📐 Three automation blueprints, with import buttons in the README: short absence when nobody is home, end absences when someone comes home, long absence for holidays from a calendar (ends before the event, with a preheat time)
 
