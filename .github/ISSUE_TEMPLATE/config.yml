@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 README
+    url: https://github.com/thmsbly/Goodhome_HomeAssistant#readme
+    about: Entities, actions, modes and troubleshooting
+  - name: 💬 Home Assistant community forum
+    url: https://community.home-assistant.io/
+    about: General Home Assistant questions

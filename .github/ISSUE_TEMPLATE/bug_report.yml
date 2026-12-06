@@ -1,0 +1,75 @@
+name: 🐛 Bug report
+description: Something doesn't work as described in the README
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Commands can take up to 2 minutes to show up in the GoodHome cloud: if a change looked ignored, check again after that.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: Entity, action or automation used, and the values sent.
+      placeholder: |
+        1. Set select.living_room_target_mode to auto_comfort
+        2. Wait 3 minutes
+        3. ...
+
+  - type: input
+    id: integration_version
+    attributes:
+      label: Integration version
+      description: Settings → Devices & services → GoodHome, or HACS.
+      placeholder: "2.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      description: Settings → About.
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+
+  - type: input
+    id: radiator
+    attributes:
+      label: Radiator model and firmware
+      description: Shown on the radiator's device page.
+      placeholder: "DLRIRFH1800, firmware 1.2.3"
+
+  - type: input
+    id: target_mode
+    attributes:
+      label: Mode reported by the radiator
+      description: The `target_mode_value` attribute of the mode selector, if the problem is about a mode.
+      placeholder: "61"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Lines mentioning `goodhome` from Settings → System → Logs. For more detail, enable debug logging on the integration first.
+      render: text
+
+  - type: checkboxes
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Settings → Devices & services → GoodHome → ⋮ → Download diagnostics, then drag the file into this issue. Email, password, tokens and identifiers are removed, but read it before sharing.
+      options:
+        - label: I attached the diagnostics file, or explained why I couldn't
