@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-06
+
 ### Changed
 - 🔗 The integration's **Documentation** and **Report issue** links in Home Assistant now open this repository instead of the original one
 
