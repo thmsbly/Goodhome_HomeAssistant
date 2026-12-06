@@ -74,6 +74,25 @@ jobs:
       - name: Run ruff
         run: ruff check --output-format=github .
 
+  typing:
+    name: Type check (mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements_test.txt
+            ci/typing/requirements.txt
+      - name: Install Home Assistant and mypy
+        # Home Assistant ships its type hints: mypy checks the calls against them
+        run: pip install -r requirements_test.txt -r ci/typing/requirements.txt
+      - name: Run mypy
+        # Settings and files in pyproject.toml
+        run: mypy
+
   hassfest:
     name: Hassfest
     runs-on: ubuntu-latest

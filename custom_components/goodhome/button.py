@@ -16,6 +16,7 @@ from .entity import (
     translated_error,
 )
 from .goodhome_api import GoodHomeError
+from .models import GoodHomeCoordinator
 from .services import SERVICE_END_ABSENCE
 
 # One press at a time: each sends commands through the thermostats
@@ -88,7 +89,7 @@ class GoodHomeIdentifyButton(GoodHomeEntity, ButtonEntity):
             ) from err
 
 
-class GoodHomeEndAllAbsencesButton(CoordinatorEntity, ButtonEntity):
+class GoodHomeEndAllAbsencesButton(CoordinatorEntity[GoodHomeCoordinator], ButtonEntity):
     """End the absence of every radiator in one; the others keep their mode."""
 
     _attr_has_entity_name = True

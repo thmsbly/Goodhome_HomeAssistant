@@ -1,4 +1,4 @@
-# Weekly pull requests for outdated GitHub Actions, the newest test kit and the linter
+# Weekly pull requests for outdated GitHub Actions, the newest test kit, the linter and the type checker
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,5 +14,6 @@ updates:
     directories:
       - /ci/latest
       - /ci/lint
+      - /ci/typing
     schedule:
       interval: weekly

@@ -499,6 +499,7 @@ On every push and pull request, GitHub Actions runs:
   - with the oldest Home Assistant the integration supports, 2024.11 (`ci/oldest/requirements.txt`, Python 3.12)
   - with the newest test kit (`ci/latest/requirements.txt`, Python 3.14)
 - [ruff](https://docs.astral.sh/ruff/) (lint and import order, configured in `pyproject.toml`; `pre-commit install` runs it before each commit)
+- [mypy](https://mypy.readthedocs.io/) (type check against Home Assistant's own type hints, configured in `pyproject.toml`): catches calls that no longer match Home Assistant's API before the tests run. Locally: `pip install -r ci/typing/requirements.txt` in the test environment, then `mypy`
 - `hassfest` (Home Assistant's validation) and the HACS validation
 
 Pushing a `vX.Y.Z` tag that matches the version in `manifest.json` publishes a GitHub release, with that version's notes from the changelog. HACS installs releases.

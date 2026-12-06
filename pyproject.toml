@@ -24,3 +24,15 @@ select = [
 known-first-party = ["custom_components", "tests"]
 force-sort-within-sections = true
 combine-as-imports = true
+
+[tool.mypy]
+# Checked against the Home Assistant in requirements_test.txt. The code also
+# keeps fallbacks for older versions, which mypy sees as unreachable: no
+# warn_unreachable. Home Assistant 2026.10 replaced voluptuous with probatio
+# (and aliases voluptuous to it at startup): checked against 2026.10+, mypy
+# reports the voluptuous schemas as the wrong type, although they work.
+files = ["custom_components/goodhome"]
+check_untyped_defs = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unused_ignores = true

@@ -2,6 +2,7 @@
 import asyncio
 from datetime import timedelta
 import logging
+from typing import Any
 
 from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
@@ -49,7 +50,7 @@ PRESET_MODES = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
 
 # targetMode -> preset, as in ESPHome_GoodHome. Modes not listed (0, the
 # short-lived "default", and modes nobody has decoded yet) show no preset.
-PRESET_BY_TARGET_MODE = {
+PRESET_BY_TARGET_MODE: dict[Any, str] = {
     9: PRESET_COMFORT,  # Forced comfort
     60: PRESET_COMFORT,  # Schedule, comfort period
     4: PRESET_ECO,  # Schedule, energy-saving period at frost temperature
