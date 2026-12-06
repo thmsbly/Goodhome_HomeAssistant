@@ -1,0 +1,45 @@
+blueprint:
+  name: GoodHome - End absences when someone comes home
+  description: >
+    When the first person comes home, GoodHome radiators in a short or long
+    absence go back to their schedule. Radiators in another mode (manual,
+    forced...) keep it.
+  domain: automation
+  author: thmsbly
+  homeassistant:
+    min_version: "2024.11.0"
+  source_url: https://github.com/thmsbly/Goodhome_HomeAssistant/blob/main/blueprints/automation/goodhome/end_absences_on_arrival.yaml
+  input:
+    zone:
+      name: Home zone
+      description: The zone whose number of people is watched.
+      default: zone.home
+      selector:
+        entity:
+          filter:
+            - domain: zone
+    radiators:
+      name: Radiators
+      selector:
+        target:
+          entity:
+            - integration: goodhome
+              domain: climate
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  # From empty to anything else; the condition drops unknown/unavailable
+  - trigger: state
+    entity_id: !input zone
+    from: "0"
+
+conditions:
+  - condition: numeric_state
+    entity_id: !input zone
+    above: 0
+
+actions:
+  - action: goodhome.end_absence
+    target: !input radiators

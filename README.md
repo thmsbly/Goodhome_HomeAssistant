@@ -15,6 +15,7 @@ A Home Assistant integration for **GoodHome** connected radiators. GoodHome is a
 - [Actions (services)](#-actions-services)
 - [Modes (targetMode)](#-modes-targetmode)
 - [How the radiator behaves](#-how-the-radiator-behaves)
+- [Blueprints](#-blueprints)
 - [Automation examples](#-automation-examples)
 - [Energy tracking](#-energy-tracking)
 - [Troubleshooting](#-troubleshooting)
@@ -324,6 +325,22 @@ Mode **71** has been seen on a radiator following its schedule. It lasted about 
 - **Presence sensor.** With the presence sensor on, a radiator following its schedule switches to eco (mode 30) after 20 minutes with nobody in the room, and back as soon as someone comes in.
 - **Times from the cloud.** The GoodHome cloud sends local times labelled as UTC. The integration reads them as local time, so `override_time`, `holiday_timeout` and the absence end sensor show the real time.
 - **The schedule itself** is set in the GoodHome app: the cloud doesn't expose it.
+
+## 📐 Blueprints
+
+Ready-made automations: click a button to import one into your Home Assistant, then create an automation from it in **Settings** → **Automations & scenes** → **Blueprints**.
+
+| Blueprint | What it does | Import |
+|-----------|--------------|--------|
+| **Short absence when nobody is home** | When the home zone has been empty for a while (15 minutes by default), the chosen radiators go into short absence for a set time (8 hours by default, 1 hour to 3 days) | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fthmsbly%2FGoodhome_HomeAssistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgoodhome%2Fabsence_when_nobody_home.yaml) |
+| **End absences when someone comes home** | When the first person comes back, radiators in an absence go back to their schedule. The others keep their mode | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fthmsbly%2FGoodhome_HomeAssistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgoodhome%2Fend_absences_on_arrival.yaml) |
+| **Long absence for calendar holidays** | When a calendar event whose title contains a keyword (`Holidays` by default) starts, the radiators go into long absence until the event ends, minus a preheat time (3 hours by default) so the house is warm on your return | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fthmsbly%2FGoodhome_HomeAssistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgoodhome%2Fholidays_from_calendar.yaml) |
+
+The first two work best together: the radiators drop to eco when everybody leaves, and go back to their schedule as soon as someone returns. The zone counts the people (person entities) who are home, located for example by the Companion app on their phone.
+
+For the holidays blueprint, all-day events work too: an event from the 20th to the 26th ends at midnight between the 26th and the 27th, so the absence ends at 21:00 on the 26th with 3 hours of preheat. The event must end within a year.
+
+The blueprint files are in [`blueprints/automation/goodhome`](blueprints/automation/goodhome).
 
 ## 🤖 Automation examples
 
