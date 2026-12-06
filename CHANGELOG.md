@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- 🔗 The integration's **Documentation** and **Report issue** links in Home Assistant now open this repository instead of the original one
+
 ### Fixed
 - 🐛 The device page update used `async_get_device`, deprecated in Home Assistant 2026.10 and removed in 2027.8. Radiators are now looked up with `async_get_device_by_identifier` when Home Assistant has it
 

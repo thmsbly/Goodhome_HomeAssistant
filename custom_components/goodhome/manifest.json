@@ -1,12 +1,12 @@
 {
   "domain": "goodhome",
   "name": "GoodHome",
-  "codeowners": ["@K0n3k"],
+  "codeowners": ["@K0n3k", "@thmsbly"],
   "config_flow": true,
-  "documentation": "https://github.com/K0n3k/Goodhome_HomeAssistant",
+  "documentation": "https://github.com/thmsbly/Goodhome_HomeAssistant",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/K0n3k/Goodhome_HomeAssistant/issues",
+  "issue_tracker": "https://github.com/thmsbly/Goodhome_HomeAssistant/issues",
   "requirements": [],
   "version": "2.0.0"
 }
