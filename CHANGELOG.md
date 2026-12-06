@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-06
+
 ### Added
 - 🔔 **Identify** button on each radiator: makes it blink
 - **Reconfigure** (integration ⋮ menu): update the account password at any time, without waiting for Home Assistant to ask
