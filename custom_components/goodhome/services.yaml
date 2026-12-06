@@ -31,3 +31,9 @@ set_long_absence:
       example: "2026-12-24 18:00:00"
       selector:
         datetime:
+
+end_absence:
+  target:
+    entity:
+      integration: goodhome
+      domain: climate

@@ -25,7 +25,7 @@ A Home Assistant integration for **GoodHome** connected radiators. GoodHome is a
 
 - 🌡️ **Thermostat** for each radiator: target temperature, Auto / Heat / Off, the Comfort / Eco / Manual / Away presets, and Heating / Idle from the duty cycle
 - 🎛️ **Mode selector** with every known radiator mode (forced comfort, auto eco, short absence…), translated into your Home Assistant language
-- 🏖️ **Absences**: short absence for a set time, or long absence (holidays) until a date. Both can target several radiators at once, and a sensor shows when the absence ends
+- 🏖️ **Absences**: short absence for a set time, or long absence (holidays) until a date. Both can target several radiators at once, a sensor shows when the absence ends, and buttons end it for one radiator or for all of them
 - 📊 **Sensors**: temperature, humidity, heating power (%), estimated power draw (W), comfort, eco and frost protection temperatures, self-learning progress
 - 🔧 **Settings**: open window detection, presence sensor, self-learning, manual mode, and the comfort, eco and frost protection temperatures
 - 🩺 **Diagnostics**: connectivity, fault, firmware and hardware versions, and a diagnostics download with secrets removed
@@ -192,6 +192,15 @@ Its `target_mode_value` attribute holds the raw mode number reported by the radi
 
 A value between two steps (e.g. 19.25 °C) is rounded to the nearest half degree before it is sent.
 
+### Buttons
+
+| Entity | Device | Description |
+|--------|--------|-------------|
+| `button.<radiator>_end_absence` | each radiator | Ends this radiator's short or long absence: it goes back to its schedule. Refused with a message when the radiator isn't in an absence |
+| `button.goodhome_end_all_absences` | GoodHome (the account) | Ends the absence of every radiator in an absence. The others keep their mode |
+
+The account button sits on a **GoodHome** device of its own, listed with the radiators. The thermostat shows the change at once; the preset (comfort or eco, from the schedule) follows when the GoodHome cloud reports it, up to 2 minutes later.
+
 ## 🧰 Actions (services)
 
 ### `goodhome.set_short_absence`
@@ -230,6 +239,24 @@ target:
 data:
   until: "2027-01-02 18:00:00"
 ```
+
+### `goodhome.end_absence`
+
+Ends the short or long absence of the chosen radiators: they go back to their schedule, as thermostat **Auto** does. A radiator that isn't in an absence keeps its mode, so you can target all of them.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| target | yes | One or more GoodHome thermostats (`climate` entities) |
+
+```yaml
+action: goodhome.end_absence
+target:
+  entity_id:
+    - climate.living_room
+    - climate.office
+```
+
+The [End absence buttons](#buttons) do the same from a dashboard.
 
 ### `goodhome.identify_device`
 
@@ -321,28 +348,23 @@ automation:
             hours: 12
 ```
 
-### Back to the schedule when someone comes home
+### End the absences when someone comes home
+
+Radiators in an absence go back to their schedule; the others keep their mode.
 
 ```yaml
 automation:
-  - alias: "Radiators: back to the schedule on arrival"
+  - alias: "Radiators: end the absences on arrival"
     triggers:
       - trigger: state
         entity_id: zone.home
         from: "0"
-    conditions:
-      - condition: state
-        entity_id: climate.living_room
-        attribute: preset_mode
-        state: away
     actions:
-      - action: climate.set_hvac_mode
+      - action: goodhome.end_absence
         target:
           entity_id:
             - climate.living_room
             - climate.bedroom
-        data:
-          hvac_mode: auto
 ```
 
 ### Notify when a radiator reports a fault

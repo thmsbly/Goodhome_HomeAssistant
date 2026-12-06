@@ -774,3 +774,130 @@ async def test_string_booleans_from_the_cloud(hass: HomeAssistant, loaded: FakeG
     assert hass.states.get(entity_id(hass, "binary_sensor", "goodhome_d1_self_learning_improve")).state == "off"
     assert hass.states.get(entity_id(hass, "climate", "goodhome_climate_d2")).state == "unavailable"
     assert hass.states.get(entity_id(hass, "binary_sensor", "goodhome_d2_connectivity")).state == "off"
+
+
+# ---------------------------------------------------------------- end of absence
+
+
+async def _put_in_absence(hass: HomeAssistant, api: FakeGoodHomeAPI, *modes: int) -> None:
+    """Give the radiators these modes (5 long absence, 12 short absence...), then refresh."""
+    for device, mode in zip(api.devices, modes, strict=False):
+        device["state"]["targetMode"] = mode
+        device["state"]["holidayTimeout"] = "2099-01-01T12:00:00.000Z"
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+
+def _apply_parameters(api: FakeGoodHomeAPI):
+    def apply(device_id, parameters):
+        next(d for d in api.devices if d["id"] == device_id)["state"].update(parameters)
+        return True
+
+    api.set_parameters.side_effect = apply
+
+
+async def _press(hass: HomeAssistant, entity: str) -> None:
+    await hass.services.async_call("button", "press", {ATTR_ENTITY_ID: entity}, blocking=True)
+
+
+@pytest.mark.parametrize("mode", [5, 12])
+async def test_end_absence_action_goes_back_to_the_schedule(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, mode
+) -> None:
+    await _put_in_absence(hass, loaded, mode)
+    _apply_parameters(loaded)
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+
+    await call(hass, DOMAIN, "end_absence", climate)
+
+    loaded.set_parameters.assert_called_once_with("d1", {"noprog": False, "targetMode": 0})
+    assert hass.states.get(climate).state == HVACMode.AUTO
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(climate).attributes["preset_mode"] != "away"  # confirmed
+
+
+async def test_end_absence_action_leaves_other_modes_alone(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    await _put_in_absence(hass, loaded, 5, 1)  # Salon away, Bureau in manual comfort
+    climates = [entity_id(hass, "climate", f"goodhome_climate_{d}") for d in ("d1", "d2")]
+
+    await call(hass, DOMAIN, "end_absence", climates)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    loaded.set_parameters.assert_called_once()
+    assert loaded.set_parameters.call_args.args[0] == "d1"
+
+
+async def test_end_absence_button_of_one_radiator(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    await _put_in_absence(hass, loaded, 5, 12)
+    _apply_parameters(loaded)
+    button = entity_id(hass, "button", "goodhome_d2_end_absence")
+
+    await _press(hass, button)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    loaded.set_parameters.assert_called_once_with("d2", {"noprog": False, "targetMode": 0})
+    assert loaded.devices[0]["state"]["targetMode"] == 5  # the other radiator stays away
+
+
+async def test_end_absence_button_refused_outside_an_absence(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    button = entity_id(hass, "button", "goodhome_d1_end_absence")  # Salon: forced comfort
+    with pytest.raises(HomeAssistantError, match="not in an absence"):
+        await _press(hass, button)
+    loaded.set_parameters.assert_not_called()
+
+
+async def test_end_all_absences_button(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await _put_in_absence(hass, loaded, 5, 61)  # Bureau follows its schedule
+    _apply_parameters(loaded)
+    button = entity_id(hass, "button", f"goodhome_{entry.entry_id}_end_all_absences")
+
+    await _press(hass, button)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    loaded.set_parameters.assert_called_once_with("d1", {"noprog": False, "targetMode": 0})
+    assert loaded.devices[1]["state"]["targetMode"] == 61
+
+
+async def test_end_all_absences_button_with_every_radiator_away(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await _put_in_absence(hass, loaded, 5, 12)
+    _apply_parameters(loaded)
+
+    await _press(hass, entity_id(hass, "button", f"goodhome_{entry.entry_id}_end_all_absences"))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert sorted(c.args[0] for c in loaded.set_parameters.call_args_list) == ["d1", "d2"]
+
+
+async def test_end_all_absences_button_refused_without_absence(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    with pytest.raises(HomeAssistantError, match="No radiator"):
+        await _press(hass, entity_id(hass, "button", f"goodhome_{entry.entry_id}_end_all_absences"))
+    loaded.set_parameters.assert_not_called()
+
+
+async def test_account_device_holds_the_global_button(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    from homeassistant.helpers import device_registry as dr
+
+    from custom_components.goodhome import async_remove_config_entry_device
+    from custom_components.goodhome.entity import account_identifier
+
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    registry = er.async_get(hass)
+    button = registry.async_get(entity_id(hass, "button", f"goodhome_{entry.entry_id}_end_all_absences"))
+    device = dr.async_get(hass).async_get(button.device_id)
+
+    assert account_identifier(entry.entry_id) in device.identifiers
+    assert device.entry_type is dr.DeviceEntryType.SERVICE
+    assert device.name == "GoodHome"
+    assert not await async_remove_config_entry_device(hass, entry, device)  # removed with the integration

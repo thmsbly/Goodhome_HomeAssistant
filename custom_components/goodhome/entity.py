@@ -23,7 +23,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
+from .const import ABSENCE_MODES, DOMAIN, POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +66,27 @@ def absence_end(state: dict) -> datetime | None:
         return None
     end = read_cloud_time(state.get(end_parameter))
     return end if end is not None and end.year >= 2000 else None
+
+
+def in_absence(device: dict | None) -> bool:
+    """The radiator is in a short or long absence."""
+    state = (device or {}).get("state") or {}
+    return state.get("targetMode") in ABSENCE_MODES
+
+
+def account_identifier(entry_id: str) -> tuple[str, str]:
+    """Device registry identifier of the account device (buttons for all radiators)."""
+    return (DOMAIN, f"account_{entry_id}")
+
+
+def account_device_info(entry_id: str) -> DeviceInfo:
+    """The account device: holds the entities that act on every radiator."""
+    return DeviceInfo(
+        identifiers={account_identifier(entry_id)},
+        name="GoodHome",
+        manufacturer="GoodHome",
+        entry_type=dr.DeviceEntryType.SERVICE,
+    )
 
 
 class GoodHomeConfirmMixin:

@@ -1,0 +1,84 @@
+"""GoodHome buttons: end the absence of one radiator, or of all of them."""
+from __future__ import annotations
+
+from homeassistant.components.button import ButtonEntity
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN
+from .entity import (
+    GoodHomeEntity,
+    account_device_info,
+    async_add_devices,
+    in_absence,
+)
+
+SERVICE_END_ABSENCE = "end_absence"
+
+
+def _entities(coordinator, device):
+    return [GoodHomeEndAbsenceButton(coordinator, device)]
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    """Set up the platform (config entry); radiators added later appear on their own."""
+    coordinator = entry.runtime_data.coordinator
+    async_add_entities([GoodHomeEndAllAbsencesButton(coordinator, entry.entry_id)])
+    async_add_devices(entry, coordinator, async_add_entities, lambda device: _entities(coordinator, device))
+
+
+async def _async_end_absences(hass, device_ids: list[str]) -> None:
+    """End the absence of these radiators through their thermostats.
+
+    goodhome.end_absence shows the change on the thermostat right away and
+    confirms it in the background, like any other thermostat command.
+    """
+    registry = er.async_get(hass)
+    entity_ids = [
+        entity_id
+        for device_id in device_ids
+        if (entity_id := registry.async_get_entity_id("climate", DOMAIN, f"goodhome_climate_{device_id}"))
+    ]
+    if not entity_ids:
+        raise HomeAssistantError("The thermostat of this radiator was not found")
+    await hass.services.async_call(
+        DOMAIN, SERVICE_END_ABSENCE, {ATTR_ENTITY_ID: entity_ids}, blocking=True
+    )
+
+
+class GoodHomeEndAbsenceButton(GoodHomeEntity, ButtonEntity):
+    """End this radiator's short or long absence: back to its schedule."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "end_absence"
+    _attr_icon = "mdi:home-import-outline"
+
+    def __init__(self, coordinator, device):
+        super().__init__(coordinator, device)
+        self._attr_unique_id = f"goodhome_{device['id']}_end_absence"
+
+    async def async_press(self) -> None:
+        if not in_absence(self._get_device()):
+            raise HomeAssistantError(f"{self._device_name} is not in an absence")
+        await _async_end_absences(self.hass, [self._device_id])
+
+
+class GoodHomeEndAllAbsencesButton(CoordinatorEntity, ButtonEntity):
+    """End the absence of every radiator in one; the others keep their mode."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "end_all_absences"
+    _attr_icon = "mdi:home-group"
+
+    def __init__(self, coordinator, entry_id: str):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"goodhome_{entry_id}_end_all_absences"
+        self._attr_device_info = account_device_info(entry_id)
+
+    async def async_press(self) -> None:
+        away = [device["id"] for device in self.coordinator.data or [] if in_absence(device)]
+        if not away:
+            raise HomeAssistantError("No radiator is in an absence")
+        await _async_end_absences(self.hass, away)

@@ -7,6 +7,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- ⏹️ **End absence** button on each radiator: back to its schedule (refused when the radiator isn't in an absence)
+- ⏹️ **End all absences** button, on a new GoodHome account device: ends the absence of every radiator in one, the others keep their mode
+- `goodhome.end_absence` action: ends the absence of the chosen radiators, skipping those not in an absence (e.g. in an automation when someone comes home)
+
 ## [2.0.1] - 2026-12-06
 
 ### Changed

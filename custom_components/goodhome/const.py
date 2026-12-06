@@ -6,6 +6,7 @@ DOMAIN = "goodhome"
 # Absences: the radiator keeps the mode until an end time it stores itself
 SHORT_ABSENCE_MODE = 12  # Until overrideTime
 LONG_ABSENCE_MODE = 5  # Until holidayTimeout
+ABSENCE_MODES = frozenset({SHORT_ABSENCE_MODE, LONG_ABSENCE_MODE})
 # Same limits as the GoodHome app's short absence (1 hour to 3 days)
 MIN_SHORT_ABSENCE = timedelta(hours=1)
 MAX_SHORT_ABSENCE = timedelta(days=3)
