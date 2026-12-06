@@ -21,7 +21,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 import voluptuous as vol
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-from .entity import async_get_radiator_device, goodhome_device_info
+from .entity import account_identifier, async_get_radiator_device, goodhome_device_info
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
 from .models import GoodHomeConfigEntry, GoodHomeData, async_get_goodhome_session
 
@@ -49,7 +49,15 @@ SERVICE_IDENTIFY_DEVICE = "identify_device"
 ATTR_DEVICE_ID = "device_id"
 IDENTIFY_SCHEMA = vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string})
 
-PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SELECT, Platform.NUMBER]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.CLIMATE,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 
 def _create_coordinator(
@@ -212,6 +220,8 @@ async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: GoodHomeConfigEntry, device_entry: dr.DeviceEntry
 ) -> bool:
     """Allow deleting a radiator from HA once it is gone from the GoodHome account."""
+    if account_identifier(entry.entry_id) in device_entry.identifiers:
+        return False  # The account device: removed with the integration
     current = (
         {device["id"] for device in entry.runtime_data.coordinator.data or []}
         if entry.state is ConfigEntryState.LOADED

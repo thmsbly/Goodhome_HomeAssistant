@@ -112,6 +112,14 @@
         "name": "Absence end"
       }
     },
+    "button": {
+      "end_absence": {
+        "name": "End absence"
+      },
+      "end_all_absences": {
+        "name": "End all absences"
+      }
+    },
     "binary_sensor": {
       "heating": {
         "name": "Heating"
@@ -203,6 +211,10 @@
           "description": "When the absence ends (within a year)."
         }
       }
+    },
+    "end_absence": {
+      "name": "End absence",
+      "description": "Ends the short or long absence of the chosen radiators: they go back to their schedule. A radiator that isn't in an absence keeps its mode."
     }
   },
   "issues": {

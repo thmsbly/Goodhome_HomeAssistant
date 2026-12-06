@@ -36,6 +36,7 @@ from .entity import (
     async_add_devices,
     cloud_time,
     cloud_time_attribute,
+    in_absence,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ HVAC_PARAMETERS = {
 
 SERVICE_SET_SHORT_ABSENCE = "set_short_absence"
 SERVICE_SET_LONG_ABSENCE = "set_long_absence"
+SERVICE_END_ABSENCE = "end_absence"
 ATTR_DURATION = "duration"
 ATTR_UNTIL = "until"
 
@@ -94,6 +96,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
         SERVICE_SET_LONG_ABSENCE,
         {vol.Required(ATTR_UNTIL): _long_absence_end},
         "async_set_long_absence",
+    )
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_END_ABSENCE, {}, "async_end_absence"
     )
 
 
@@ -452,6 +457,28 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     async def async_set_long_absence(self, until) -> None:
         """Long absence until a given time, then the radiator goes back to its mode."""
         await self._async_send_absence(LONG_ABSENCE_MODE, "holidayTimeout", until, "long absence")
+
+    async def async_end_absence(self) -> None:
+        """End a short or long absence: back to the schedule, as Auto does.
+
+        A radiator that isn't in an absence is left alone, so the action can
+        target every radiator without changing the others' modes.
+        """
+        if not in_absence(self._get_device()):
+            _LOGGER.debug("%s is not in an absence: nothing to end", self.entity_id)
+            return
+
+        # The preset that follows depends on the schedule's current period:
+        # only the HVAC mode can be shown before the cloud reports it.
+        self._cancel_pending_commands()
+        self._set_pending(hvac_mode=HVACMode.AUTO)
+        self.async_write_ha_state()
+
+        await self._async_send(
+            lambda: self._api.set_parameters(self._device_id, HVAC_PARAMETERS[HVACMode.AUTO]),
+            lambda: not in_absence(self._get_device()),
+            "end of absence",
+        )
 
     async def _async_send_absence(self, mode: int, end_parameter: str, end, name: str) -> None:
         """Send an absence mode with its end time, in one request."""

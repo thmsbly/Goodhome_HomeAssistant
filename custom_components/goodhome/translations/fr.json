@@ -111,6 +111,14 @@
         "name": "Fin d'absence"
       }
     },
+    "button": {
+      "end_absence": {
+        "name": "Terminer l'absence"
+      },
+      "end_all_absences": {
+        "name": "Terminer toutes les absences"
+      }
+    },
     "binary_sensor": {
       "heating": {
         "name": "Chauffage"
@@ -202,6 +210,10 @@
           "description": "Fin de l'absence (dans moins d'un an)."
         }
       }
+    },
+    "end_absence": {
+      "name": "Terminer l'absence",
+      "description": "Termine l'absence courte ou longue des radiateurs choisis : ils reviennent à leur programmation. Un radiateur qui n'est pas en absence garde son mode."
     }
   },
   "issues": {
