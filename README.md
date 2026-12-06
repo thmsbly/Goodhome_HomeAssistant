@@ -1,7 +1,7 @@
 # GoodHome for Home Assistant
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
-![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)
+[![Release](https://img.shields.io/github/v/release/thmsbly/Goodhome_HomeAssistant)](https://github.com/thmsbly/Goodhome_HomeAssistant/releases)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11+-brightgreen.svg)
 
 A Home Assistant integration for **GoodHome** connected radiators. GoodHome is a Kingfisher brand sold by Castorama and Brico Dépôt. The integration talks to the GoodHome cloud, the same one the GoodHome mobile app uses.
