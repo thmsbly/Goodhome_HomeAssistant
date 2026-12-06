@@ -1,0 +1,68 @@
+blueprint:
+  name: GoodHome - Long absence for calendar holidays
+  description: >
+    When a calendar event whose title contains a keyword (e.g. "Holidays")
+    starts, GoodHome radiators go into long absence until the event ends,
+    minus a preheat time so the house is warm when you get back. Works with
+    all-day and timed events. The event must end within a year.
+  domain: automation
+  author: thmsbly
+  homeassistant:
+    min_version: "2024.11.0"
+  source_url: https://github.com/thmsbly/Goodhome_HomeAssistant/blob/main/blueprints/automation/goodhome/holidays_from_calendar.yaml
+  input:
+    calendar:
+      name: Calendar
+      selector:
+        entity:
+          filter:
+            - domain: calendar
+    keyword:
+      name: Keyword in the event title
+      description: Not case-sensitive. "Holidays" matches "Summer holidays".
+      default: Holidays
+      selector:
+        text:
+    radiators:
+      name: Radiators
+      selector:
+        target:
+          entity:
+            - integration: goodhome
+              domain: climate
+    preheat:
+      name: Preheat before the end (hours)
+      description: The absence ends this long before the event, so the rooms are warm on your return.
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 24
+          step: 0.5
+          unit_of_measurement: h
+
+mode: queued
+max_exceeded: silent
+
+variables:
+  keyword: !input keyword
+  preheat: !input preheat
+
+triggers:
+  - trigger: calendar
+    event: start
+    entity_id: !input calendar
+
+conditions:
+  - condition: template
+    value_template: >
+      {{ keyword | lower in (trigger.calendar_event.summary or '') | lower }}
+
+actions:
+  - action: goodhome.set_long_absence
+    target: !input radiators
+    data:
+      # All-day events end at midnight of the day after (no time zone:
+      # Home Assistant's own is used)
+      until: >
+        {{ (as_datetime(trigger.calendar_event.end) - timedelta(hours=preheat | float(0))).isoformat() }}
