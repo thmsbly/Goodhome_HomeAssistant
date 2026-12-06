@@ -16,7 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 import voluptuous as vol
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN
-from .entity import account_identifier, async_get_radiator_device, goodhome_device_info
+from .entity import account_identifier, async_get_radiator_device, device_versions
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
 from .models import GoodHomeConfigEntry, GoodHomeData, async_get_goodhome_session
 from .services import async_setup_services
@@ -163,11 +163,12 @@ def _async_sync_device_versions(
         registered = async_get_radiator_device(hass, entry.entry_id, device["id"])
         if registered is None:
             continue  # created when its entities are added
-        info = goodhome_device_info(device["id"], device["name"], device.get("state"))
+        # From the cloud data, not a DeviceInfo: since HA 2026.12 those are
+        # dataclasses, and reading them as dicts stops working in 2027.12
         changes = {
-            key: info[key]
-            for key in ("model", "sw_version", "hw_version")
-            if info.get(key) is not None and getattr(registered, key) != info[key]
+            key: value
+            for key, value in device_versions(device.get("state")).items()
+            if value is not None and getattr(registered, key) != value
         }
         if changes:
             registry.async_update_device(registered.id, **changes)

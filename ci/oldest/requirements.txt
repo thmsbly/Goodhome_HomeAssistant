@@ -1,0 +1,9 @@
+# Oldest test kit, for the "Tests (oldest HA)" job: Home Assistant 2024.11.3,
+# the minimum in hacs.json. Needs Python 3.12. Kept on purpose: Dependabot
+# doesn't update this folder.
+pytest-homeassistant-custom-component==0.13.184
+# acme (pulled in by that Home Assistant) breaks with josepy 2
+josepy<2
+# pycares 4.9+ leaves a cleanup thread running, which this test kit reports as
+# an error (newer kits allow it)
+pycares<4.9

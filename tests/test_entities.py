@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 import voluptuous as vol
 
 from custom_components.goodhome.climate import GoodHomeClimate
+from custom_components.goodhome.goodhome_api import GoodHomeConnectionError
 from custom_components.goodhome.select import (
     TARGET_MODE_OPTIONS,
     TARGET_MODES,
@@ -102,7 +103,7 @@ async def test_climate_turn_on_and_off(hass: HomeAssistant, loaded: FakeGoodHome
 
 async def test_climate_failed_command_raises(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
-    loaded.set_parameters.return_value = False
+    loaded.set_parameters.side_effect = GoodHomeConnectionError("HTTP 500")
     with pytest.raises(HomeAssistantError):
         await call(hass, "climate", "set_hvac_mode", climate, hvac_mode=HVACMode.OFF)
     assert hass.states.get(climate).state == HVACMode.HEAT  # optimistic state dropped
@@ -339,7 +340,7 @@ async def test_climate_short_absence_refused_by_cloud(
     hass: HomeAssistant, loaded: FakeGoodHomeAPI
 ) -> None:
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
-    loaded.set_parameters.return_value = False
+    loaded.set_parameters.side_effect = GoodHomeConnectionError("HTTP 500")
     with pytest.raises(HomeAssistantError):
         await call(hass, DOMAIN, "set_short_absence", climate, duration="08:00:00")
     assert hass.states.get(climate).attributes["preset_mode"] == "comfort"  # targetMode 9
@@ -453,7 +454,7 @@ async def test_switch_on_is_confirmed(hass: HomeAssistant, loaded: FakeGoodHomeA
 
 async def test_switch_failed_command_raises(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     switch = entity_id(hass, "switch", "goodhome_d1_window")
-    loaded.set_parameter.return_value = False
+    loaded.set_parameter.side_effect = GoodHomeConnectionError("HTTP 500")
     with pytest.raises(HomeAssistantError):
         await call(hass, "switch", "turn_on", switch)
     assert hass.states.get(switch).state == "off"
@@ -610,7 +611,13 @@ async def test_power_from_model_and_override(
     assert float(hass.states.get(salon).state) == 900.0  # 50 % of 1800 W read from DLRIRFH1800
     assert float(hass.states.get(bureau).state) == 400.0  # 20 % of the 2000 W override
 
-    info = hass.states.get(entity_id(hass, "sensor", "goodhome_d2_device_info"))
+    # The device information sensor is disabled on new installs: enable it
+    info_id = entity_id(hass, "sensor", "goodhome_d2_device_info")
+    assert hass.states.get(info_id) is None
+    er.async_get(hass).async_update_entity(info_id, disabled_by=None)
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    info = hass.states.get(info_id)
     assert info.attributes["power_watts"] == 2000
     assert info.attributes["power_source"] == "options"
 
@@ -943,8 +950,8 @@ async def test_older_failed_command_keeps_the_newer_state(
     async def slow_refusal(device_id, name, value):
         if not value:
             await release.wait()
-            return False
-        return True  # accepted; the cloud reports it later
+            raise GoodHomeConnectionError("HTTP 500")
+        # accepted; the cloud reports it later
 
     slow_confirm.set_parameter.side_effect = slow_refusal
     # Straight to the entity: newer Home Assistant queues service calls to the
@@ -983,3 +990,91 @@ async def test_older_command_accepted_late_is_not_confirmed(
     await first
     await hass.async_block_till_done(wait_background_tasks=True)
     assert "comfTemp=21.0" not in caplog.text  # never waited for
+
+
+# ---------------------------------------------------------------- Home Assistant guidelines
+
+
+async def test_failed_command_says_why_in_the_users_language(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    switch = entity_id(hass, "switch", "goodhome_d1_window")
+    loaded.set_parameter.side_effect = GoodHomeConnectionError("GoodHome refused the change (HTTP 500)")
+    with pytest.raises(HomeAssistantError) as err:
+        await call(hass, "switch", "turn_on", switch)
+    assert err.value.translation_key == "command_failed"
+    assert str(err.value) == (
+        f"GoodHome did not accept the command for {switch} (window=True): "
+        "GoodHome refused the change (HTTP 500)"
+    )
+
+
+async def test_wrong_request_is_a_validation_error(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    """A wrong request is the user's to fix, not a GoodHome failure."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "select", "select_option", select, option="auto_frost")
+    assert "cannot be selected" in str(err.value)
+
+
+async def test_identify_button(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    button = entity_id(hass, "button", "goodhome_d2_identify")
+    state = hass.states.get(button)
+    assert state.attributes["device_class"] == "identify"
+    assert state.name == "Bureau Identify"
+
+    await _press(hass, button)
+    loaded.identify_device.assert_called_once_with("d2")
+
+    loaded.identify_device.side_effect = GoodHomeConnectionError("down")
+    with pytest.raises(HomeAssistantError, match="down"):
+        await _press(hass, button)
+
+
+async def test_thermostat_named_after_its_radiator(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    assert hass.states.get(climate).name == "Salon"
+
+
+async def test_sensor_units_and_classes(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    duty = hass.states.get(entity_id(hass, "sensor", "goodhome_d1_duty_cycle"))
+    assert "device_class" not in duty.attributes  # a duty cycle isn't a power factor
+    assert duty.attributes["unit_of_measurement"] == "%"
+    days = hass.states.get(entity_id(hass, "sensor", "goodhome_d1_self_learning_days"))
+    assert days.attributes["device_class"] == "duration"
+    assert days.attributes["unit_of_measurement"] == "d"
+    power = hass.states.get(entity_id(hass, "sensor", "goodhome_d1_power_consumption"))
+    assert power.attributes["unit_of_measurement"] == "W"
+
+
+async def test_no_english_only_descriptions(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    for unique_id in ("goodhome_d1_window", "goodhome_d1_noprog"):
+        assert "description" not in hass.states.get(entity_id(hass, "switch", unique_id)).attributes
+    assert "description" not in hass.states.get(entity_id(hass, "number", "goodhome_d1_comfTemp")).attributes
+
+
+def test_icons_match_translation_keys() -> None:
+    icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))
+    strings = json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))
+    for platform, keys in icons["entity"].items():
+        for key in keys:
+            assert key in strings["entity"][platform], f"{platform}.{key}"
+    assert set(icons["services"]) == set(strings["services"])
+    for module in COMPONENT.glob("*.py"):
+        assert "_attr_icon" not in module.read_text(encoding="utf-8"), module.name
+
+
+@pytest.mark.parametrize("path", ["strings.json", "translations/en.json", "translations/fr.json"])
+def test_every_error_is_translated(path) -> None:
+    import re
+
+    used = {
+        key
+        for module in COMPONENT.glob("*.py")
+        for key in re.findall(r'translated_error\(\s*"(\w+)"', module.read_text(encoding="utf-8"))
+    }
+    assert len(used) >= 8
+    messages = json.loads((COMPONENT / path).read_text(encoding="utf-8"))["exceptions"]
+    assert used == set(messages)

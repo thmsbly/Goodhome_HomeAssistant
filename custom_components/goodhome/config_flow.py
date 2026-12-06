@@ -42,8 +42,6 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
-    _reauth_entry: config_entries.ConfigEntry | None = None
-
     async def _async_validate_login(self, email: str, password: str) -> str | None:
         """Try to log in. Return an error key for the form, or None on success."""
         session = async_get_goodhome_session(self.hass)
@@ -117,15 +115,12 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]):
         """Start re-login when GoodHome rejects the stored credentials."""
-        self._reauth_entry = self.hass.config_entries.async_get_entry(
-            self.context["entry_id"]
-        )
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input=None):
         """Ask for the new password and update the existing entry."""
         errors = {}
-        entry = self._reauth_entry
+        entry = self._get_reauth_entry()
         email = entry.data.get(CONF_EMAIL, "")
 
         if user_input is not None:
@@ -134,16 +129,42 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = error
             else:
                 # Same entry: entities and their settings are kept
-                self.hass.config_entries.async_update_entry(
-                    entry, data={**entry.data, CONF_PASSWORD: password}
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_PASSWORD: password}
                 )
-                await self.hass.config_entries.async_reload(entry.entry_id)
-                return self.async_abort(reason="reauth_successful")
 
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
             description_placeholders={"email": email},
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(self, user_input=None):
+        """Change the password of the account (the integration's ⋮ menu → Reconfigure)."""
+        errors = {}
+        entry = self._get_reconfigure_entry()
+        current_email = str(entry.data.get(CONF_EMAIL, ""))
+
+        if user_input is not None:
+            email = user_input[CONF_EMAIL].strip()
+            password = user_input[CONF_PASSWORD]
+            # Another account would be another entry: its radiators differ
+            if email.lower() != current_email.strip().lower():
+                return self.async_abort(reason="wrong_account")
+            if error := await self._async_validate_login(email, password):
+                errors["base"] = error
+            else:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_EMAIL: email, CONF_PASSWORD: password}
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema({
+                vol.Required(CONF_EMAIL, default=current_email): str,
+                vol.Required(CONF_PASSWORD): str,
+            }),
             errors=errors,
         )
 
@@ -159,8 +180,8 @@ class GoodHomeOptionsFlow(config_entries.OptionsFlow):
 
     def __init__(self, config_entry):
         """Initialize options flow."""
-        # Not self.config_entry: HA provides it and refuses assignment
-        # since 2025.12. Another name works on every version.
+        # Not self.config_entry: HA only provides it since 2024.12 (the minimum is
+        # 2024.11) and refuses assignment since 2025.12. Another name works on all.
         self._entry = config_entry
 
     def _save(self, **changes):

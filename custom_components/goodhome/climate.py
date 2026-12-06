@@ -35,6 +35,7 @@ from .entity import (
     cloud_time,
     cloud_time_attribute,
     in_absence,
+    translated_error,
 )
 from .services import async_register_climate_services
 
@@ -94,6 +95,9 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
 
     _attr_translation_key = "thermostat"
+    # Named after its radiator (the device), like Home Assistant's own climate entities
+    _attr_has_entity_name = True
+    _attr_name = None
     _controls_mode = True
     # Kept in the state (templates) but out of the history: the database
     # recorded these values, already available elsewhere, on every refresh.
@@ -127,7 +131,6 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         """Initialize the climate device."""
         super().__init__(coordinator, device)
         self._api = api
-        self._attr_name = device["name"]
         self._attr_unique_id = climate_unique_id(device["id"])
         self._debounce_task = None
         self._pending_temperature = None
@@ -359,7 +362,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         """Set new target hvac mode."""
         parameters = HVAC_PARAMETERS.get(hvac_mode)
         if parameters is None:
-            raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
+            raise translated_error("unsupported_hvac_mode", invalid_request=True, hvac_mode=hvac_mode)
 
         # Optimistic state: show the new mode right away
         serial = self._cancel_pending_commands()

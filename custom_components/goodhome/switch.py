@@ -7,12 +7,12 @@ from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_dev
 # One command at a time per platform: the cloud serializes them anyway
 PARALLEL_UPDATES = 1
 
-# (API parameter, translation key, icon)
+# (API parameter, translation key); icons in icons.json
 SWITCHES = [
-    ("window", "window", "mdi:window-open-variant"),  # Open window detection
-    ("occupancyStatus", "occupancy_status", "mdi:account-check"),  # Presence sensor
-    ("selfLearning", "self_learning", "mdi:school"),  # Self-learning
-    ("noprog", "manual_mode", "mdi:hand-back-right"),  # Manual mode
+    ("window", "window"),  # Open window detection
+    ("occupancyStatus", "occupancy_status"),  # Presence sensor
+    ("selfLearning", "self_learning"),  # Self-learning
+    ("noprog", "manual_mode"),  # Manual mode
 ]
 
 
@@ -33,10 +33,10 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
     # Kept in the state (templates) but out of the history: the database
     # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({
-        "window_timeout_minutes", "self_learning_improve", "self_learning_days", "description",
+        "window_timeout_minutes", "self_learning_improve", "self_learning_days",
     })
 
-    def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
+    def __init__(self, coordinator, api, device, parameter_name, translation_key):
         """Initialize the switch."""
         super().__init__(coordinator, device)
         self._api = api
@@ -44,7 +44,6 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
         self._attr_translation_key = translation_key
         self._attr_has_entity_name = True
         self._attr_unique_id = f"goodhome_{device['id']}_{parameter_name}"
-        self._attr_icon = icon
         # Manual mode (noprog) decides between the thermostat's Heat and Auto
         self._controls_mode = parameter_name == "noprog"
         # No assumed_state, to get a real toggle (like Hue)
@@ -105,18 +104,11 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
             state = device["state"]
             attrs = {}
 
-            # Context for the user, per switch
             if self._parameter_name == "window":
                 attrs["window_timeout_minutes"] = state.get("windowTimeOut")
-                attrs["description"] = "Enable/disable automatic open window detection based on temperature drop"
-            elif self._parameter_name == "occupancyStatus":
-                attrs["description"] = "Enable/disable occupancy consideration for heating control"
             elif self._parameter_name == "selfLearning":
                 attrs["self_learning_improve"] = state.get("selfLearningImprove")
                 attrs["self_learning_days"] = state.get("selfLearningCountDay")
-                attrs["description"] = "Enable/disable auto-learning mode (requires occupancyStatus enabled)"
-            elif self._parameter_name == "noprog":
-                attrs["description"] = "Manual mode (on) or Auto mode with scheduling (off)"
 
             return attrs
         return {}

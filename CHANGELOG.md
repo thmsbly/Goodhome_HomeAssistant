@@ -7,6 +7,23 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- 🔔 **Identify** button on each radiator: makes it blink
+- **Reconfigure** (integration ⋮ menu): update the account password at any time, without waiting for Home Assistant to ask
+- Field descriptions in the setup, re-login and options forms
+
+### Changed
+- Error messages are translated (English, French), and a refused command now says why (e.g. `HTTP 500`, no answer within 30 s) instead of only "did not accept"
+- Wrong requests (a mode the radiator sets itself, a radiator not in an absence…) are reported as such, not as GoodHome failures
+- The thermostat is named after its radiator's device, like Home Assistant's own thermostats: renaming the device renames it. Entity IDs don't change
+- The heating power (duty cycle) sensor is no longer labelled a power factor; the self-learning days sensor is a duration
+- The device information sensor is disabled on new installs (the device page shows the same versions); existing installs keep it
+- Icons are defined in `icons.json`, the actions have icons too
+- Removed the English-only `description` attributes of the switches and setpoints
+
+### Fixed
+- Home Assistant 2026.12 warned that reading device info as a dictionary will stop working in 2027.12
+
 ## [2.2.0] - 2026-12-06
 
 ### Added

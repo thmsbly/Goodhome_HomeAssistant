@@ -4,7 +4,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfTemperature
+from homeassistant.const import PERCENTAGE, UnitOfPower, UnitOfTemperature, UnitOfTime
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import CONF_POWER_OVERRIDES
@@ -31,19 +31,27 @@ SENSORS = [
     ("comfort_temp", "comfort_temp", _C, _T, None, None),
     ("eco_temp", "eco_temp", _C, _T, None, None),
     ("antifreeze_temp", "antifreeze_temp", _C, _T, None, None),
-    # Heating duty cycle
-    ("duty_cycle", "duty_cycle", PERCENTAGE, SensorDeviceClass.POWER_FACTOR, _M, None),
+    # Heating duty cycle: share of the time the radiator heats (not a power factor)
+    ("duty_cycle", "duty_cycle", PERCENTAGE, None, _M, None),
     # Computed: duty cycle × rated power
-    ("power_consumption", "power_consumption", "W", SensorDeviceClass.POWER, _M, None),
+    ("power_consumption", "power_consumption", UnitOfPower.WATT, SensorDeviceClass.POWER, _M, None),
     ("device_info", "device_info", None, None, None, EntityCategory.DIAGNOSTIC),
     # 14-day self-learning period
-    ("self_learning_days", "self_learning_days", "d", None, None, EntityCategory.DIAGNOSTIC),
+    (
+        "self_learning_days",
+        "self_learning_days",
+        UnitOfTime.DAYS,
+        SensorDeviceClass.DURATION,
+        None,
+        EntityCategory.DIAGNOSTIC,
+    ),
     # End of the current short or long absence (empty otherwise)
     ("absence_end", "absence_end", None, SensorDeviceClass.TIMESTAMP, None, None),
 ]
 
-# Duplicates of the (adjustable) number entities: disabled on new installs
-DISABLED_BY_DEFAULT = {"comfort_temp", "eco_temp", "antifreeze_temp"}
+# Disabled on new installs: duplicates of the (adjustable) number entities,
+# and the versions summary, already on the device page
+DISABLED_BY_DEFAULT = {"comfort_temp", "eco_temp", "antifreeze_temp", "device_info"}
 
 
 def _entities(coordinator, device, power_overrides=None):

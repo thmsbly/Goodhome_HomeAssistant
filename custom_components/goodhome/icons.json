@@ -1,0 +1,56 @@
+{
+  "entity": {
+    "button": {
+      "end_absence": {
+        "default": "mdi:home-import-outline"
+      },
+      "end_all_absences": {
+        "default": "mdi:home-group"
+      }
+    },
+    "number": {
+      "antifreeze_temperature": {
+        "default": "mdi:snowflake"
+      },
+      "comfort_temperature": {
+        "default": "mdi:home-thermometer"
+      },
+      "eco_temperature": {
+        "default": "mdi:leaf"
+      }
+    },
+    "select": {
+      "target_mode": {
+        "default": "mdi:target"
+      }
+    },
+    "switch": {
+      "manual_mode": {
+        "default": "mdi:hand-back-right"
+      },
+      "occupancy_status": {
+        "default": "mdi:account-check"
+      },
+      "self_learning": {
+        "default": "mdi:school"
+      },
+      "window": {
+        "default": "mdi:window-open-variant"
+      }
+    }
+  },
+  "services": {
+    "end_absence": {
+      "service": "mdi:home-import-outline"
+    },
+    "identify_device": {
+      "service": "mdi:bell-ring"
+    },
+    "set_long_absence": {
+      "service": "mdi:bag-suitcase"
+    },
+    "set_short_absence": {
+      "service": "mdi:home-export-outline"
+    }
+  }
+}

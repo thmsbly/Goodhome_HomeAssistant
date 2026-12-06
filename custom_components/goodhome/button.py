@@ -1,9 +1,8 @@
-"""GoodHome buttons: end the absence of one radiator, or of all of them."""
+"""GoodHome buttons: identify a radiator, end the absence of one or all of them."""
 from __future__ import annotations
 
-from homeassistant.components.button import ButtonEntity
-from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
+from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -14,7 +13,9 @@ from .entity import (
     async_add_devices,
     climate_unique_id,
     in_absence,
+    translated_error,
 )
+from .goodhome_api import GoodHomeError
 from .services import SERVICE_END_ABSENCE
 
 # One press at a time: each sends commands through the thermostats
@@ -22,7 +23,7 @@ PARALLEL_UPDATES = 1
 
 
 def _entities(coordinator, api, device):
-    return [GoodHomeEndAbsenceButton(coordinator, device)]
+    return [GoodHomeEndAbsenceButton(coordinator, device), GoodHomeIdentifyButton(coordinator, api, device)]
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -44,7 +45,7 @@ async def _async_end_absences(hass, device_ids: list[str]) -> None:
         if (entity_id := registry.async_get_entity_id("climate", DOMAIN, climate_unique_id(device_id)))
     ]
     if not entity_ids:
-        raise HomeAssistantError("The thermostat of this radiator was not found")
+        raise translated_error("thermostat_not_found")
     await hass.services.async_call(
         DOMAIN, SERVICE_END_ABSENCE, {ATTR_ENTITY_ID: entity_ids}, blocking=True
     )
@@ -55,7 +56,6 @@ class GoodHomeEndAbsenceButton(GoodHomeEntity, ButtonEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "end_absence"
-    _attr_icon = "mdi:home-import-outline"
 
     def __init__(self, coordinator, device):
         super().__init__(coordinator, device)
@@ -63,8 +63,29 @@ class GoodHomeEndAbsenceButton(GoodHomeEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         if not in_absence(self._get_device()):
-            raise HomeAssistantError(f"{self._device_name} is not in an absence")
+            raise translated_error("not_in_absence", invalid_request=True, name=self._device_name)
         await _async_end_absences(self.hass, [self._device_id])
+
+
+class GoodHomeIdentifyButton(GoodHomeEntity, ButtonEntity):
+    """Make the radiator blink, to find which one is which."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = ButtonDeviceClass.IDENTIFY
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, api, device):
+        super().__init__(coordinator, device)
+        self._api = api
+        self._attr_unique_id = f"goodhome_{device['id']}_identify"
+
+    async def async_press(self) -> None:
+        try:
+            await self._api.identify_device(self._device_id)
+        except GoodHomeError as err:
+            raise translated_error(
+                "command_failed", entity=self.entity_id, command="identify", error=err
+            ) from err
 
 
 class GoodHomeEndAllAbsencesButton(CoordinatorEntity, ButtonEntity):
@@ -72,7 +93,6 @@ class GoodHomeEndAllAbsencesButton(CoordinatorEntity, ButtonEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "end_all_absences"
-    _attr_icon = "mdi:home-group"
 
     def __init__(self, coordinator, entry_id: str):
         super().__init__(coordinator)
@@ -82,5 +102,5 @@ class GoodHomeEndAllAbsencesButton(CoordinatorEntity, ButtonEntity):
     async def async_press(self) -> None:
         away = [device["id"] for device in self.coordinator.data or [] if in_absence(device)]
         if not away:
-            raise HomeAssistantError("No radiator is in an absence")
+            raise translated_error("no_absence", invalid_request=True)
         await _async_end_absences(self.hass, away)

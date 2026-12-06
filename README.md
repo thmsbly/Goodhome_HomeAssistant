@@ -27,12 +27,13 @@ A Home Assistant integration for **GoodHome** connected radiators. GoodHome is a
 - 🌡️ **Thermostat** for each radiator: target temperature, Auto / Heat / Off, the Comfort / Eco / Manual / Away presets, and Heating / Idle from the duty cycle
 - 🎛️ **Mode selector** with every known radiator mode (forced comfort, auto eco, short absence…), translated into your Home Assistant language
 - 🏖️ **Absences**: short absence for a set time, or long absence (holidays) until a date. Both can target several radiators at once, a sensor shows when the absence ends, and buttons end it for one radiator or for all of them
+- 🔔 **Identify** button on each radiator, to find which one is which
 - 📊 **Sensors**: temperature, humidity, heating power (%), estimated power draw (W), comfort, eco and frost protection temperatures, self-learning progress
 - 🔧 **Settings**: open window detection, presence sensor, self-learning, manual mode, and the comfort, eco and frost protection temperatures
 - 🩺 **Diagnostics**: connectivity, fault, firmware and hardware versions, and a diagnostics download with secrets removed
-- ⚙️ **UI setup**: email and password, options for the polling interval and each radiator's power, and re-login after a password change
+- ⚙️ **UI setup**: email and password, options for the polling interval and each radiator's power, re-login after a password change, and **Reconfigure** to update the password at any time
 - ➕ Radiators added in the GoodHome app show up on their own; radiators removed from the account can be deleted
-- 🇬🇧🇫🇷 English and French
+- 🇬🇧🇫🇷 English and French, error messages included (with the reason GoodHome gave when a command fails)
 
 ## 📦 Installation
 
@@ -84,6 +85,8 @@ The integration reloads on its own after an option change.
 
 Home Assistant shows a **Reauthentication required** notification. Click **Reconfigure** in **Settings** → **Devices & services** and enter the new password. The integration reconnects and keeps your entities and settings.
 
+To change the password before Home Assistant notices (for example right after changing it in the GoodHome app), open **Settings** → **Devices & services** → **GoodHome** → **⋮** menu → **Reconfigure**. The email must stay the same: another account is another integration entry.
+
 ### Coming from the YAML configuration
 
 `configuration.yaml` is no longer used. A `goodhome:` section with `email` and `password` is imported into the UI at startup, then a notification in **Settings** → **Repairs** asks you to remove the section and restart. A section with `user_id` and `token` can't be imported: add the integration from the UI instead.
@@ -98,7 +101,7 @@ An entity becomes unavailable when its radiator is offline or the GoodHome cloud
 
 ### Thermostat (climate)
 
-`climate.<radiator>` shows the room temperature and the target temperature (7–30 °C, 0.5 °C steps).
+`climate.<radiator>` shows the room temperature and the target temperature (7–30 °C, 0.5 °C steps). It is named after its radiator: rename the device and the thermostat follows.
 
 **HVAC modes**
 
@@ -162,9 +165,11 @@ Its `target_mode_value` attribute holds the raw mode number reported by the radi
 | `sensor.<radiator>_eco_temperature` ¹ | °C | Eco setpoint |
 | `sensor.<radiator>_antifreeze_temperature` ¹ | °C | Frost protection setpoint |
 | `sensor.<radiator>_auto_learning_days` | d | Self-learning progress, 0 to 14 days (diagnostic) |
-| `sensor.<radiator>_device_information` | | Firmware and hardware versions (e.g. `FW: 1.2.3 \| HW: 2`), with the model, type, rated power, power source and radiator id as attributes (diagnostic) |
+| `sensor.<radiator>_device_information` ² | | Firmware and hardware versions (e.g. `FW: 1.2.3 \| HW: 2`), with the model, type, rated power, power source and radiator id as attributes (diagnostic) |
 
 ¹ Read-only copies of the number entities, disabled by default on new installs. Enable them in the entity settings if you want them.
+
+² Disabled by default on new installs since 2.3.0: the device page shows the same versions. Enable it for its attributes (rated power, radiator id).
 
 ### Binary sensors (diagnostic)
 
@@ -198,6 +203,7 @@ A value between two steps (e.g. 19.25 °C) is rounded to the nearest half degree
 | Entity | Device | Description |
 |--------|--------|-------------|
 | `button.<radiator>_end_absence` | each radiator | Ends this radiator's short or long absence: it goes back to its schedule. Refused with a message when the radiator isn't in an absence |
+| `button.<radiator>_identify` | each radiator | Makes the radiator blink, to find which one it is (configuration) |
 | `button.goodhome_end_all_absences` | GoodHome (the account) | Ends the absence of every radiator in an absence. The others keep their mode |
 
 The account button sits on a **GoodHome** device of its own, listed with the radiators. The thermostat shows the change at once; the preset (comfort or eco, from the schedule) follows when the GoodHome cloud reports it, up to 2 minutes later.
@@ -265,7 +271,9 @@ Makes a radiator blink so you can find it.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `device_id` | yes | GoodHome id of the radiator (shown by the device information sensor) |
+| `device_id` | yes | GoodHome id of the radiator (the `device_id` attribute of the device information sensor) |
+
+The radiator's [Identify button](#buttons) does the same without the id.
 
 Only radiators of your account are accepted.
 
@@ -486,7 +494,10 @@ pytest
 
 On every push and pull request, GitHub Actions runs:
 
-- the tests, twice: with the Home Assistant version pinned in `requirements_test.txt`, and with the newest test kit (`ci/latest/requirements.txt`, Python 3.14)
+- the tests, three times:
+  - with the Home Assistant version pinned in `requirements_test.txt`, measuring coverage (the job fails below 95 %)
+  - with the oldest Home Assistant the integration supports, 2024.11 (`ci/oldest/requirements.txt`, Python 3.12)
+  - with the newest test kit (`ci/latest/requirements.txt`, Python 3.14)
 - [ruff](https://docs.astral.sh/ruff/) (lint and import order, configured in `pyproject.toml`; `pre-commit install` runs it before each commit)
 - `hassfest` (Home Assistant's validation) and the HACS validation
 
