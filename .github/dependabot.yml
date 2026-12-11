@@ -1,15 +1,36 @@
-# Weekly pull requests for outdated GitHub Actions, the newest test kit, the linter and the type checker
+# Dependabot: weekly pull requests for the tools CI and pre-commit use.
+#
+# This repository is a fork: GitHub doesn't run version updates on forks until
+# they are turned on once, in Settings → Advanced Security → Dependabot
+# version updates → Enable.
+#
+# Every update waits 7 days after its release (cooldown): a broken or
+# compromised release is usually pulled within that time.
 version: 2
 updates:
+  # GitHub Actions used by the workflows, in one pull request
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "⬆️"
     groups:
       actions:
         patterns: ["*"]
 
-  # Only these folders: requirements_test.txt stays on an older Home Assistant
+  # Python tools CI installs, one pull request per folder, so a failure points
+  # at one tool:
+  # - ci/latest: newest test kit (and the Home Assistant it pins)
+  # - ci/lint: ruff (pre-commit below gets its own pull request for the hook)
+  # - ci/typing: mypy
+  # Not requirements_test.txt (stays on an older Home Assistant on purpose)
+  # nor ci/oldest (the minimum Home Assistant, fixed by hacs.json).
   - package-ecosystem: pip
     directories:
       - /ci/latest
@@ -17,3 +38,24 @@ updates:
       - /ci/typing
     schedule:
       interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "⬆️"
+
+  # The ruff hook in .pre-commit-config.yaml: merge it with the ci/lint
+  # pull request, so pre-commit and CI run the same ruff
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "⬆️"
