@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - CI type-checks the integration with mypy against Home Assistant's type hints; Dependabot keeps mypy up to date
+- Dependabot waits 7 days after a release before proposing it, runs on Monday morning (Paris time), and also updates the ruff hook in `.pre-commit-config.yaml`
 
 ## [2.3.0] - 2026-12-06
 
