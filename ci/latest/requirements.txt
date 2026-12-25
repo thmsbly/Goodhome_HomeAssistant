@@ -2,3 +2,7 @@
 # Assistant (2026.10.4) and needs Python 3.14. Dependabot keeps it current;
 # requirements_test.txt stays on an older Home Assistant on purpose.
 pytest-homeassistant-custom-component==0.13.375
+# habluetooth 10 removed habluetooth.util.recover_adapter, which this test
+# kit's Bluetooth fixture still patches: every test errors at setup. Drop the
+# pin once a newer kit stops patching it.
+habluetooth<10
