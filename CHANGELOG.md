@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-25
+
 ### Added
 - 🏠 **Whole-house controls** on the GoodHome device, for every radiator at once:
   - **House mode**: Auto (each radiator back on its schedule), Comfort, Eco or Frost protection (manual). Shows the mode the radiators share
