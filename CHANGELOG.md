@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- 🌡️ **House thermostat** on the GoodHome device (`climate.goodhome_house`): set the temperature once and every radiator gets it, or switch them all to Auto, Heat or Frost protection. Shows the radiators' average temperature, and follows their changes at once. The GoodHome absence actions work on it too
+
 ## [2.4.0] - 2026-12-25
 
 ### Added

@@ -1,5 +1,8 @@
-"""GoodHome Climate Platform."""
+"""GoodHome thermostats: one per radiator, and one for the whole house."""
+from __future__ import annotations
+
 import asyncio
+from collections.abc import Callable
 from datetime import timedelta
 import logging
 from typing import Any
@@ -15,10 +18,16 @@ from homeassistant.components.climate import (
     HVACMode,
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
+from homeassistant.core import CALLBACK_TYPE, Event, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_platform
+from homeassistant.helpers.event import (
+    EventStateChangedData,
+    async_track_state_change_event,
+)
 from homeassistant.util import dt as dt_util
 
+from .central import GoodHomeAccountEntity, async_on_every_radiator, online_radiators
 from .const import (
     ABSENCE_MODES,
     DEBOUNCE_DELAY,
@@ -82,13 +91,20 @@ HVAC_PARAMETERS = {
 
 
 
-def _entities(coordinator, api, device):
-    return [GoodHomeClimate(coordinator, api, device)]
-
-
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    async_add_devices(entry, async_add_entities, _entities)
+    # The house thermostat drives the radiators' thermostats directly: through
+    # the climate actions it would wait for itself (PARALLEL_UPDATES)
+    thermostats: dict[str, GoodHomeClimate] = {}
+    house = GoodHomeHouseClimate(entry, "house", thermostats)
+
+    def build(coordinator, api, device):
+        thermostats[device["id"]] = thermostat = GoodHomeClimate(coordinator, api, device)
+        thermostat.on_added = house.async_thermostat_added
+        return [thermostat]
+
+    async_add_entities([house])
+    async_add_devices(entry, async_add_entities, build)
     async_register_climate_services(entity_platform.async_get_current_platform())
 
 
@@ -137,6 +153,13 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         self._pending_temperature = None
         self._pending_hvac_mode = None
         self._pending_preset_mode = None
+        # Tells the house thermostat this one is in Home Assistant
+        self.on_added: Callable[[], None] | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self.on_added is not None:
+            self.on_added()
 
     @property
     def native_current_temperature(self):
@@ -466,3 +489,148 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         if self._debounce_task is not None:
             self._debounce_task.cancel()
         await super().async_will_remove_from_hass()
+
+
+class GoodHomeHouseClimate(GoodHomeAccountEntity, ClimateEntity):
+    """One thermostat for the whole house: what it is set to, every radiator gets.
+
+    Shows the radiators' average temperature, and their target and mode when
+    they share one (the average target otherwise). Commands go to each
+    radiator's thermostat, which shows the change at once and confirms it in
+    the background: this thermostat follows them.
+    """
+
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_temperature_unit = UnitOfTemperature.CELSIUS  # before HA 2026.11
+    _attr_supported_features = (
+        ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
+    )
+    _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
+    _attr_min_temp = 7
+    _attr_max_temp = 30
+    _attr_target_temperature_step = 0.5
+
+    def __init__(self, entry, key: str, thermostats: dict[str, GoodHomeClimate]) -> None:
+        super().__init__(entry, key)
+        self._thermostats = thermostats
+        self._tracked: list[str] = []
+        self._untrack: CALLBACK_TYPE | None = None
+
+    def _online_thermostats(self) -> list[GoodHomeClimate]:
+        return [
+            thermostat
+            for device in online_radiators(self.coordinator)
+            if (thermostat := self._thermostats.get(device["id"])) is not None and thermostat.hass is not None
+        ]
+
+    def _thermostats_or_raise(self) -> list[GoodHomeClimate]:
+        thermostats = self._online_thermostats()
+        if not thermostats:
+            raise translated_error("thermostat_not_found")
+        return thermostats
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._online_thermostats())
+
+    @property
+    def native_current_temperature(self) -> float | None:
+        temperatures = [
+            temperature
+            for thermostat in self._online_thermostats()
+            if (temperature := thermostat.native_current_temperature) is not None
+        ]
+        return round(sum(temperatures) / len(temperatures), 1) if temperatures else None
+
+    current_temperature = native_current_temperature  # before HA 2026.11
+
+    @property
+    def native_target_temperature(self) -> float | None:
+        targets = [
+            target
+            for thermostat in self._online_thermostats()
+            if (target := thermostat.native_target_temperature) is not None
+        ]
+        if not targets:
+            return None
+        # The shared target, or the average on the thermostat's half-degree steps
+        return round(sum(targets) / len(targets) * 2) / 2
+
+    target_temperature = native_target_temperature  # before HA 2026.11
+
+    @property
+    def hvac_mode(self) -> HVACMode | None:
+        modes = {thermostat.hvac_mode for thermostat in self._online_thermostats()}
+        return modes.pop() if len(modes) == 1 else None
+
+    @property
+    def hvac_action(self) -> HVACAction | None:
+        actions = {thermostat.hvac_action for thermostat in self._online_thermostats()} - {None}
+        if HVACAction.HEATING in actions:
+            return HVACAction.HEATING
+        if not actions:
+            return None
+        return HVACAction.OFF if actions == {HVACAction.OFF} else HVACAction.IDLE
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._async_track_thermostats()
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._untrack is not None:
+            self._untrack()
+            self._untrack = None
+        await super().async_will_remove_from_hass()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._async_track_thermostats()  # radiators added in the app
+        super()._handle_coordinator_update()
+
+    @callback
+    def async_thermostat_added(self) -> None:
+        """A radiator's thermostat is in Home Assistant: follow it, and show it."""
+        if self.hass is not None:
+            self._async_track_thermostats()
+            self.async_write_ha_state()
+
+    @callback
+    def _async_track_thermostats(self) -> None:
+        """Follow the radiators' thermostats, to show their changes at once."""
+        entity_ids = sorted(t.entity_id for t in self._thermostats.values() if t.hass is not None)
+        if entity_ids == self._tracked:
+            return
+        if self._untrack is not None:
+            self._untrack()
+        self._tracked = entity_ids
+        self._untrack = async_track_state_change_event(self.hass, entity_ids, self._async_thermostat_changed)
+
+    @callback
+    def _async_thermostat_changed(self, _event: Event[EventStateChangedData]) -> None:
+        self.async_write_ha_state()
+
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        """Every radiator to this temperature now (an override, as on its own thermostat)."""
+        await async_on_every_radiator(t.async_set_temperature(**kwargs) for t in self._thermostats_or_raise())
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        await async_on_every_radiator(t.async_set_hvac_mode(hvac_mode) for t in self._thermostats_or_raise())
+
+    async def async_turn_on(self) -> None:
+        """Every radiator back on its schedule."""
+        await self.async_set_hvac_mode(HVACMode.AUTO)
+
+    async def async_turn_off(self) -> None:
+        """Every radiator in frost protection."""
+        await self.async_set_hvac_mode(HVACMode.OFF)
+
+    # The GoodHome thermostat actions, for every radiator
+
+    async def async_set_short_absence(self, duration: timedelta) -> None:
+        await async_on_every_radiator(t.async_set_short_absence(duration) for t in self._thermostats_or_raise())
+
+    async def async_set_long_absence(self, until) -> None:
+        await async_on_every_radiator(t.async_set_long_absence(until) for t in self._thermostats_or_raise())
+
+    async def async_end_absence(self) -> None:
+        await async_on_every_radiator(t.async_end_absence() for t in self._thermostats_or_raise())

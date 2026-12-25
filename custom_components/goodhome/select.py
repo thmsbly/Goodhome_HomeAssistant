@@ -1,7 +1,6 @@
 """GoodHome selects: the mode of a radiator, and of the whole house."""
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
@@ -18,6 +17,7 @@ from .central import (
     HOUSE_MODE_OPTIONS,
     HOUSE_MODES,
     GoodHomeAccountEntity,
+    async_on_every_radiator,
     house_mode,
     online_radiators,
     radiator_entity_ids,
@@ -289,24 +289,13 @@ class GoodHomeHouseModeSelect(GoodHomeAccountEntity, SelectEntity):
                     blocking=True,
                 )
             else:
-                await self._async_select_on_radiators(selectors, HOUSE_MODE_OPTIONS[option])
+                await async_on_every_radiator(
+                    selector.async_select_option(HOUSE_MODE_OPTIONS[option]) for selector in selectors
+                )
         except HomeAssistantError:
             self._clear_optimistic_option()
             self.async_write_ha_state()
             raise
-
-    @staticmethod
-    async def _async_select_on_radiators(selectors: list[GoodHomeTargetModeSelect], option: str) -> None:
-        """Every radiator gets the command, even after one fails; then the first error is raised."""
-        errors = [
-            result
-            for result in await asyncio.gather(
-                *(selector.async_select_option(option) for selector in selectors), return_exceptions=True
-            )
-            if isinstance(result, BaseException)
-        ]
-        if errors:
-            raise errors[0]
 
     @callback
     def _async_give_up(self, _now) -> None:
