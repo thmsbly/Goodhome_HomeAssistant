@@ -4,13 +4,20 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Iterable
 
+from homeassistant.components.climate import PRESET_AWAY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, SCHEDULE_TARGET_MODES
-from .entity import account_device_info, as_bool, climate_unique_id, translated_error
+from .entity import (
+    account_device_info,
+    as_bool,
+    climate_unique_id,
+    in_absence,
+    translated_error,
+)
 from .models import CentralSettings, GoodHomeConfigEntry, GoodHomeCoordinator
 
 # House modes: Auto puts every radiator back on its schedule; the others are
@@ -37,6 +44,15 @@ def online_radiators(coordinator: GoodHomeCoordinator) -> list[dict]:
         for device in coordinator.data or []
         if as_bool(device.get("connected")) is True and device.get("state")
     ]
+
+
+def away(hass: HomeAssistant, device: dict) -> bool:
+    """In an absence, or about to be: one just sent, that the cloud doesn't report yet."""
+    if in_absence(device):
+        return True
+    entity_id = er.async_get(hass).async_get_entity_id("climate", DOMAIN, climate_unique_id(device["id"]))
+    state = hass.states.get(entity_id) if entity_id else None
+    return state is not None and state.attributes.get("preset_mode") == PRESET_AWAY
 
 
 def radiator_entity_ids(hass: HomeAssistant, devices: list[dict]) -> list[str]:

@@ -450,7 +450,9 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         A radiator that isn't in an absence is left alone, so the action can
         target every radiator without changing the others' modes.
         """
-        if not in_absence(self._get_device()):
+        # An absence just sent counts too: the cloud reports it up to 2
+        # minutes later, and someone may already be back
+        if not in_absence(self._get_device()) and self._pending_preset_mode != PRESET_AWAY:
             _LOGGER.debug("%s is not in an absence: nothing to end", self.entity_id)
             return
 
@@ -580,6 +582,8 @@ class GoodHomeHouseClimate(GoodHomeAccountEntity, ClimateEntity):
         if self._untrack is not None:
             self._untrack()
             self._untrack = None
+        # An entity id rename adds this entity again: it must subscribe again
+        self._tracked = []
         await super().async_will_remove_from_hass()
 
     @callback

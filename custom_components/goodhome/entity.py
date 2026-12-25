@@ -347,7 +347,10 @@ class GoodHomeConfirmMixin(_ConfirmBase):
         self.async_write_ha_state()
 
     async def async_will_remove_from_hass(self) -> None:
+        # Nothing will confirm or clear a change shown before the cloud reports
+        # it: drop it, or an entity added again (entity id rename) keeps it
         self._async_start_command()
+        self._async_drop_pending()
         await super().async_will_remove_from_hass()
 
 

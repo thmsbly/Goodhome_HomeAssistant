@@ -1,6 +1,7 @@
 """Tests for the entities, driven through Home Assistant service calls."""
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC
 import json
 from pathlib import Path
@@ -1078,3 +1079,93 @@ def test_every_error_is_translated(path) -> None:
     assert len(used) >= 8
     messages = json.loads((COMPONENT / path).read_text(encoding="utf-8"))["exceptions"]
     assert used == set(messages)
+
+
+# ---------------------------------------------------------------- review fixes
+
+
+@pytest.fixture
+def slow_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cloud takes its time to report a command: the change stays pending."""
+    monkeypatch.setattr("custom_components.goodhome.entity.POLLING_INTERVAL", 600)
+
+
+async def _unload(hass: HomeAssistant) -> None:
+    """Unloading cancels the confirmations still waiting."""
+    await hass.config_entries.async_unload(hass.config_entries.async_entries(DOMAIN)[0].entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_end_absence_right_after_starting_one(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, slow_confirmation
+) -> None:
+    """Someone comes back before the cloud reports the absence: it still ends."""
+    climate = entity_id(hass, "climate", "goodhome_climate_d2")
+    await call(hass, DOMAIN, "set_short_absence", climate, duration={"hours": 8})
+    assert hass.states.get(climate).attributes["preset_mode"] == "away"  # not reported yet
+
+    await call(hass, DOMAIN, "end_absence", climate)
+
+    assert loaded.set_parameters.call_args.args == ("d2", {"noprog": False, "targetMode": 0})
+    await _unload(hass)
+
+
+@pytest.mark.parametrize("button", ["goodhome_d2_end_absence", "end_all_absences"])
+async def test_end_absence_buttons_right_after_starting_one(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, slow_confirmation, config_entry: MockConfigEntry, button
+) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d2")
+    await call(hass, DOMAIN, "set_short_absence", climate, duration={"hours": 8})
+    if button == "end_all_absences":
+        button = f"goodhome_{config_entry.entry_id}_end_all_absences"
+
+    await _press(hass, entity_id(hass, "button", button))
+
+    assert loaded.set_parameters.call_args.args == ("d2", {"noprog": False, "targetMode": 0})
+    await _unload(hass)
+
+
+async def test_default_mode_is_confirmed_by_the_schedule(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Mode 0 hands back to the schedule: the radiator reports its schedule's mode."""
+
+    def back_to_schedule(device_id, parameters):
+        loaded.devices[0]["state"]["targetMode"] = 61
+        return True
+
+    loaded.set_parameters.side_effect = back_to_schedule
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    await call(hass, "select", "select_option", select, option="default")
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert "not confirmed" not in caplog.text
+    assert hass.states.get(select).state == "auto_eco"
+
+
+async def test_house_thermostat_follows_radiators_after_a_rename(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, config_entry: MockConfigEntry
+) -> None:
+    house = entity_id(hass, "climate", f"goodhome_{config_entry.entry_id}_house")
+    er.async_get(hass).async_update_entity(house, new_entity_id="climate.maison")
+    await hass.async_block_till_done()
+
+    await call(hass, "climate", "set_temperature", entity_id(hass, "climate", "goodhome_climate_d1"), temperature=25)
+    await asyncio.sleep(0)  # state change listeners run on the next loop turn
+
+    assert hass.states.get("climate.maison").attributes["temperature"] == 21.5  # (25 + 18) / 2, at once
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_rename_drops_a_change_not_reported_yet(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, slow_confirmation
+) -> None:
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    await call(hass, "select", "select_option", select, option="forced_eco")
+    assert hass.states.get(select).state == "forced_eco"  # shown, not reported yet
+
+    er.async_get(hass).async_update_entity(select, new_entity_id="select.salon_mode")
+    await hass.async_block_till_done()
+
+    assert hass.states.get("select.salon_mode").state == "forced_comfort"  # what the radiator reports
+    await _unload(hass)

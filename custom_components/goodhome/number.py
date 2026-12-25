@@ -103,6 +103,8 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
     def _clear_optimistic_value(self):
         self._optimistic_value = None
 
+    _async_drop_pending = _clear_optimistic_value
+
     @property
     def extra_state_attributes(self):
         """Return extra state attributes."""
