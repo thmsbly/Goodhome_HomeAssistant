@@ -1,6 +1,9 @@
 """The account device: controls that act on every radiator at once."""
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Iterable
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -47,6 +50,14 @@ def radiator_entity_ids(hass: HomeAssistant, devices: list[dict]) -> list[str]:
     if not entity_ids:
         raise translated_error("thermostat_not_found")
     return entity_ids
+
+
+async def async_on_every_radiator(commands: Iterable[Awaitable[None]]) -> None:
+    """Send a command to every radiator, even after one fails; then raise the first error."""
+    results = await asyncio.gather(*commands, return_exceptions=True)
+    errors = [result for result in results if isinstance(result, BaseException)]
+    if errors:
+        raise errors[0]
 
 
 class GoodHomeAccountEntity(CoordinatorEntity[GoodHomeCoordinator]):

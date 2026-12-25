@@ -25,6 +25,7 @@ CENTRAL_KEYS = {
     "select": ["house_mode"],
     "number": ["short_absence_duration"],
     "datetime": ["long_absence_end"],
+    "climate": ["house"],
 }
 
 
@@ -327,3 +328,134 @@ async def test_house_mode_with_every_radiator_offline(hass: HomeAssistant, loade
         await select_house_mode(hass, option)
     loaded.set_parameters.assert_not_called()
     assert hass.states.get(central(hass, "select", "house_mode")).state == STATE_UNKNOWN
+
+
+# ---------------------------------------------------------------- house thermostat
+
+
+async def house_call(hass: HomeAssistant, service: str, domain: str = "climate", **data) -> None:
+    await hass.services.async_call(
+        domain, service, {ATTR_ENTITY_ID: central(hass, "climate", "house"), **data}, blocking=True
+    )
+
+
+async def test_house_thermostat_shows_the_radiators_together(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    state = hass.states.get(central(hass, "climate", "house"))
+    assert state.attributes["current_temperature"] == 18.8  # (19.5 + 18) / 2
+    assert state.attributes["temperature"] == 19.0  # average target, on half degrees
+    assert state.state == STATE_UNKNOWN  # Salon forced comfort (manual), Bureau on its schedule
+    assert state.attributes["hvac_action"] == "heating"
+    assert state.attributes["hvac_modes"] == ["auto", "heat", "off"]
+
+    await set_modes(hass, loaded, 60, 61)
+    assert hass.states.get(central(hass, "climate", "house")).state == "auto"
+
+
+async def test_house_thermostat_idle_or_off(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    for device in loaded.devices:
+        device["state"]["dutyCycle"] = 0
+    await set_modes(hass, loaded, 3, 61)
+    assert hass.states.get(central(hass, "climate", "house")).attributes["hvac_action"] == "idle"
+    await set_modes(hass, loaded, 3, 3)
+    state = hass.states.get(central(hass, "climate", "house"))
+    assert (state.state, state.attributes["hvac_action"]) == ("off", "off")
+
+
+async def test_house_thermostat_sets_every_radiator(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    def apply(device_id, temperature):
+        state = next(d for d in loaded.devices if d["id"] == device_id)["state"]
+        state.update(targetTemp=temperature, overrideTemp=temperature, targetMode=8, noprog=True)
+        return True
+
+    loaded.set_temperature.side_effect = apply
+    house = central(hass, "climate", "house")
+
+    await house_call(hass, "set_temperature", temperature=21.5)
+    assert hass.states.get(house).attributes["temperature"] == 21.5  # shown at once
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert sorted(call.args for call in loaded.set_temperature.call_args_list) == [("d1", 21.5), ("d2", 21.5)]
+    state = hass.states.get(house)
+    assert (state.state, state.attributes["temperature"]) == ("heat", 21.5)  # reported by the radiators
+
+
+@pytest.mark.parametrize(
+    ("service", "data", "parameters"),
+    [
+        ("set_hvac_mode", {"hvac_mode": "auto"}, {"noprog": False, "targetMode": 0}),
+        ("set_hvac_mode", {"hvac_mode": "heat"}, {"noprog": True, "targetMode": 1}),
+        ("set_hvac_mode", {"hvac_mode": "off"}, {"noprog": True, "targetMode": 3}),
+        ("turn_on", {}, {"noprog": False, "targetMode": 0}),
+        ("turn_off", {}, {"noprog": True, "targetMode": 3}),
+    ],
+)
+async def test_house_thermostat_modes(hass: HomeAssistant, loaded: FakeGoodHomeAPI, service, data, parameters) -> None:
+    radiators_apply(loaded)
+    await house_call(hass, service, **data)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert sent(loaded) == {"d1": parameters, "d2": parameters}
+
+
+async def test_house_thermostat_absences(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    radiators_apply(loaded)
+    await house_call(hass, "set_short_absence", domain=DOMAIN, duration={"hours": 2})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert {parameters["targetMode"] for parameters in sent(loaded).values()} == {12}
+    assert set(sent(loaded)) == {"d1", "d2"}
+
+    loaded.set_parameters.reset_mock()
+    end = dt_util.now() + timedelta(days=3)
+    await house_call(hass, "set_long_absence", domain=DOMAIN, until=end.isoformat())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert {parameters["targetMode"] for parameters in sent(loaded).values()} == {5}
+
+    loaded.set_parameters.reset_mock()
+    await house_call(hass, "end_absence", domain=DOMAIN)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert sent(loaded) == {
+        "d1": {"noprog": False, "targetMode": 0},
+        "d2": {"noprog": False, "targetMode": 0},
+    }
+
+
+async def test_house_thermostat_leaves_offline_radiators_out(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    loaded.devices[0]["connected"] = False
+    await set_modes(hass, loaded, 9, 61)
+    state = hass.states.get(central(hass, "climate", "house"))
+    assert (state.state, state.attributes["current_temperature"]) == ("auto", 18.0)
+
+    await house_call(hass, "set_temperature", temperature=19)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [call.args for call in loaded.set_temperature.call_args_list] == [("d2", 19)]
+
+    loaded.devices[1]["connected"] = False
+    await set_modes(hass, loaded, 9, 61)
+    assert hass.states.get(central(hass, "climate", "house")).state == "unavailable"
+
+
+async def test_house_thermostat_without_radiators(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    """Called while every radiator is offline (e.g. between two polls)."""
+    from custom_components.goodhome.climate import GoodHomeHouseClimate
+
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    house = GoodHomeHouseClimate(entry, "house", {})
+    assert house.native_current_temperature is None
+    assert house.native_target_temperature is None
+    assert house.hvac_action is None
+    with pytest.raises(HomeAssistantError):
+        await house.async_set_temperature(temperature=20)
+
+
+async def test_house_thermostat_reports_the_first_error(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    calls = []
+
+    def fail_once(device_id, parameters):
+        calls.append(device_id)
+        if len(calls) == 1:
+            raise GoodHomeConnectionError("no answer")
+        return True
+
+    loaded.set_parameters.side_effect = fail_once
+    with pytest.raises(HomeAssistantError, match="no answer"):
+        await house_call(hass, "set_hvac_mode", hvac_mode="off")
+    assert sorted(calls) == ["d1", "d2"]  # the other radiator still got it

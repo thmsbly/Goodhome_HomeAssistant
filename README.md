@@ -27,7 +27,7 @@ A Home Assistant integration for **GoodHome** connected radiators. GoodHome is a
 - 🌡️ **Thermostat** for each radiator: target temperature, Auto / Heat / Off, the Comfort / Eco / Manual / Away presets, and Heating / Idle from the duty cycle
 - 🎛️ **Mode selector** with every known radiator mode (forced comfort, auto eco, short absence…), translated into your Home Assistant language
 - 🏖️ **Absences**: short absence for a set time, or long absence (holidays) until a date. Both can target several radiators at once, a sensor shows when the absence ends, and buttons end it for one radiator or for all of them
-- 🏠 **Whole-house controls** on a GoodHome device: one mode for every radiator (Auto, Comfort, Eco, Frost protection), and long or short absences for all of them in one press
+- 🏠 **Whole-house controls** on a GoodHome device: a house thermostat that sets every radiator's temperature at once, one mode for every radiator (Auto, Comfort, Eco, Frost protection), and long or short absences for all of them in one press
 - 🔔 **Identify** button on each radiator, to find which one is which
 - 📊 **Sensors**: temperature, humidity, heating power (%), estimated power draw (W), comfort, eco and frost protection temperatures, self-learning progress
 - 🔧 **Settings**: open window detection, presence sensor, self-learning, manual mode, and the comfort, eco and frost protection temperatures
@@ -205,6 +205,7 @@ A **GoodHome** device of its own, listed with the radiators, holds the controls 
 
 | Entity | Description |
 |--------|-------------|
+| `climate.goodhome_house` | One thermostat for the whole house. Setting its temperature sends every radiator to it at once (an override, as on a radiator's own thermostat: manual, and it ends any absence). Its modes set every radiator: `auto` (back to the schedule), `heat` (manual comfort), `off` (frost protection). Shows the radiators' average temperature, and their target and mode when they share one (otherwise the average target, and unknown mode). The `goodhome.set_short_absence`, `set_long_absence` and `end_absence` actions also work on it |
 | `select.goodhome_house_mode` | One mode for every radiator: `auto` (each follows its schedule, any absence ends), `comfort`, `eco` or `frost` (manual modes, kept until changed). Shows the mode the radiators share, or unknown when they differ (an absence, a forced mode…) |
 | `datetime.goodhome_long_absence_end` | End of the long absence the button below starts. Set it in advance: it's checked when you press the button |
 | `button.goodhome_start_long_absence` | Every radiator in a long absence (frost protection) until that end. Refused with a message when the end is missing, past, or more than a year away |

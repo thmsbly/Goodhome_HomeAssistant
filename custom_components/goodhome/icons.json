@@ -60,6 +60,11 @@
       "window": {
         "default": "mdi:window-open-variant"
       }
+    },
+    "climate": {
+      "house": {
+        "default": "mdi:home-thermometer"
+      }
     }
   },
   "services": {
