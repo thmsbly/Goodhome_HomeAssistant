@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -10,10 +11,21 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .const import DEFAULT_SHORT_ABSENCE
 from .goodhome_api import GoodHomeAPI
 
 # Polls the account: one dict per radiator (id, name, connected, state...)
 GoodHomeCoordinator = DataUpdateCoordinator[list[dict[str, Any]]]
+
+
+@dataclass
+class CentralSettings:
+    """What the account device's inputs hold, for its absence buttons."""
+
+    # End of the long absence that "Start long absence" sends (aware, UTC)
+    long_absence_end: datetime | None = None
+    # Duration of the short absence that "Start short absence" sends
+    short_absence: timedelta = DEFAULT_SHORT_ABSENCE
 
 
 @dataclass
@@ -24,6 +36,7 @@ class GoodHomeData:
     api: GoodHomeAPI
     # Options at load time: changing the options reloads the entry
     options: dict[str, Any] = field(default_factory=dict)
+    central: CentralSettings = field(default_factory=CentralSettings)
 
 
 type GoodHomeConfigEntry = ConfigEntry[GoodHomeData]

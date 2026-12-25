@@ -7,7 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- 🏠 **Whole-house controls** on the GoodHome device, for every radiator at once:
+  - **House mode**: Auto (each radiator back on its schedule), Comfort, Eco or Frost protection (manual). Shows the mode the radiators share
+  - **Start long absence** until the **Long absence end** date, and **Start short absence** for the **Short absence duration** (8 hours by default). Both inputs are kept across restarts
+
 ### Changed
+- The mode selector's manual modes (`manual_comfort`, `manual_eco`, `manual_frost`) are sent as manual, like the thermostat's Heat and Off, so a radiator following its schedule leaves it
+- **End all absences** leaves offline radiators out, like the other whole-house controls
 - CI type-checks the integration with mypy against Home Assistant's type hints; Dependabot keeps mypy up to date
 - Dependabot waits 7 days after a release before proposing it, runs on Monday morning (Paris time), and also updates the ruff hook in `.pre-commit-config.yaml`
 

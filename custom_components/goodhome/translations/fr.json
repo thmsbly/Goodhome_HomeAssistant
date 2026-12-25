@@ -102,6 +102,11 @@
         }
       }
     },
+    "datetime": {
+      "long_absence_end": {
+        "name": "Fin de l'absence longue"
+      }
+    },
     "sensor": {
       "current_temp": {
         "name": "Température actuelle"
@@ -143,6 +148,12 @@
       },
       "end_all_absences": {
         "name": "Terminer toutes les absences"
+      },
+      "start_long_absence": {
+        "name": "Démarrer l'absence longue"
+      },
+      "start_short_absence": {
+        "name": "Démarrer l'absence courte"
       }
     },
     "binary_sensor": {
@@ -189,6 +200,15 @@
           "auto_frost": "Auto Hors-gel",
           "manual": "Manuel"
         }
+      },
+      "house_mode": {
+        "name": "Mode de la maison",
+        "state": {
+          "auto": "Auto (programme)",
+          "comfort": "Confort",
+          "eco": "Éco",
+          "frost": "Hors-gel"
+        }
       }
     },
     "number": {
@@ -200,6 +220,9 @@
       },
       "antifreeze_temperature": {
         "name": "Température Hors-gel"
+      },
+      "short_absence_duration": {
+        "name": "Durée de l'absence courte"
       }
     }
   },
@@ -280,6 +303,15 @@
     },
     "unknown_device": {
       "message": "Appareil GoodHome inconnu : {device_id}"
+    },
+    "long_absence_end_missing": {
+      "message": "Réglez d'abord la fin de l'absence longue"
+    },
+    "long_absence_end_past": {
+      "message": "La fin de l'absence longue est passée : réglez-en une nouvelle"
+    },
+    "long_absence_end_too_far": {
+      "message": "La fin de l'absence longue doit être dans moins d'un an"
     }
   }
 }

@@ -6,6 +6,17 @@
       },
       "end_all_absences": {
         "default": "mdi:home-group"
+      },
+      "start_long_absence": {
+        "default": "mdi:bag-suitcase"
+      },
+      "start_short_absence": {
+        "default": "mdi:home-export-outline"
+      }
+    },
+    "datetime": {
+      "long_absence_end": {
+        "default": "mdi:calendar-end"
       }
     },
     "number": {
@@ -17,11 +28,23 @@
       },
       "eco_temperature": {
         "default": "mdi:leaf"
+      },
+      "short_absence_duration": {
+        "default": "mdi:timer-outline"
       }
     },
     "select": {
       "target_mode": {
         "default": "mdi:target"
+      },
+      "house_mode": {
+        "default": "mdi:home-thermometer-outline",
+        "state": {
+          "auto": "mdi:calendar-clock",
+          "comfort": "mdi:sun-thermometer",
+          "eco": "mdi:leaf",
+          "frost": "mdi:snowflake"
+        }
       }
     },
     "switch": {
