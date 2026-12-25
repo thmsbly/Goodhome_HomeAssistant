@@ -1,7 +1,18 @@
-"""Support for GoodHome Number entities."""
-from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import EntityCategory, UnitOfTemperature
+"""GoodHome numbers: a radiator's setpoints, and the duration of the global short absence."""
+from __future__ import annotations
 
+from datetime import timedelta
+
+from homeassistant.components.number import (
+    NumberDeviceClass,
+    NumberEntity,
+    NumberMode,
+    RestoreNumber,
+)
+from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
+
+from .central import GoodHomeAccountEntity
+from .const import MAX_SHORT_ABSENCE, MIN_SHORT_ABSENCE
 from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
 
 # One command at a time per platform: the cloud serializes them anyway
@@ -21,6 +32,7 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
+    async_add_entities([GoodHomeShortAbsenceDuration(entry, "short_absence_duration")])
     async_add_devices(entry, async_add_entities, _entities)
 
 
@@ -105,3 +117,33 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
 
             return attrs
         return {}
+
+
+class GoodHomeShortAbsenceDuration(GoodHomeAccountEntity, RestoreNumber):
+    """How long "Start short absence" sends every radiator away, in hours.
+
+    Kept in Home Assistant only (restored after a restart): no radiator holds it.
+    """
+
+    _attr_device_class = NumberDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.HOURS
+    _attr_mode = NumberMode.BOX
+    _attr_native_step = 1
+    # Same limits as the GoodHome app's short absence
+    _attr_native_min_value = MIN_SHORT_ABSENCE / timedelta(hours=1)
+    _attr_native_max_value = MAX_SHORT_ABSENCE / timedelta(hours=1)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        hours = last.native_value if last is not None else None
+        if hours is not None and self.native_min_value <= hours <= self.native_max_value:
+            self._central.short_absence = timedelta(hours=hours)
+
+    @property
+    def native_value(self) -> float:
+        return self._central.short_absence / timedelta(hours=1)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._central.short_absence = timedelta(hours=value)
+        self.async_write_ha_state()

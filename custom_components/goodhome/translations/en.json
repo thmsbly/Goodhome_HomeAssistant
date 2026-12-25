@@ -102,6 +102,11 @@
         }
       }
     },
+    "datetime": {
+      "long_absence_end": {
+        "name": "Long absence end"
+      }
+    },
     "sensor": {
       "current_temp": {
         "name": "Current Temperature"
@@ -143,6 +148,12 @@
       },
       "end_all_absences": {
         "name": "End all absences"
+      },
+      "start_long_absence": {
+        "name": "Start long absence"
+      },
+      "start_short_absence": {
+        "name": "Start short absence"
       }
     },
     "binary_sensor": {
@@ -189,6 +200,15 @@
           "auto_frost": "Auto Frost Protection",
           "manual": "Manual"
         }
+      },
+      "house_mode": {
+        "name": "House mode",
+        "state": {
+          "auto": "Auto (schedule)",
+          "comfort": "Comfort",
+          "eco": "Eco",
+          "frost": "Frost protection"
+        }
       }
     },
     "number": {
@@ -200,6 +220,9 @@
       },
       "antifreeze_temperature": {
         "name": "Antifreeze Temperature"
+      },
+      "short_absence_duration": {
+        "name": "Short absence duration"
       }
     }
   },
@@ -280,6 +303,15 @@
     },
     "unknown_device": {
       "message": "Unknown GoodHome device: {device_id}"
+    },
+    "long_absence_end_missing": {
+      "message": "Set the end of the long absence first"
+    },
+    "long_absence_end_past": {
+      "message": "The end of the long absence is past: set a new one"
+    },
+    "long_absence_end_too_far": {
+      "message": "The end of the long absence must be within a year"
     }
   }
 }
