@@ -179,7 +179,14 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
 
         _LOGGER.debug("Setting target mode to %s (value: %s) for device %s", option, mode_value, self._device_id)
 
-        expected = SCHEDULE_TARGET_MODES if option in SCHEDULE_OPTIONS else {mode_value}
+        expected: frozenset[int]
+        if option in SCHEDULE_OPTIONS:
+            expected = SCHEDULE_TARGET_MODES
+        elif option == "default":
+            # Mode 0 only lasts until the radiator picks its schedule's mode
+            expected = SCHEDULE_TARGET_MODES | {0}
+        else:
+            expected = frozenset({mode_value})
 
         def check():
             device = self._get_device()

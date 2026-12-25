@@ -5,9 +5,9 @@ from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
 from homeassistant.util import dt as dt_util
 
-from .central import GoodHomeAccountEntity, online_radiators, radiator_entity_ids
+from .central import GoodHomeAccountEntity, away, online_radiators, radiator_entity_ids
 from .const import DOMAIN, MAX_LONG_ABSENCE
-from .entity import GoodHomeEntity, async_add_devices, in_absence, translated_error
+from .entity import GoodHomeEntity, async_add_devices, translated_error
 from .goodhome_api import GoodHomeError
 from .services import (
     ATTR_DURATION,
@@ -61,7 +61,7 @@ class GoodHomeEndAbsenceButton(GoodHomeEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         device = self._get_device()
-        if device is None or not in_absence(device):
+        if device is None or not away(self.hass, device):
             raise translated_error("not_in_absence", invalid_request=True, name=self._device_name)
         await _async_end_absences(self.hass, [device])
 
@@ -91,10 +91,10 @@ class GoodHomeEndAllAbsencesButton(GoodHomeAccountEntity, ButtonEntity):
     """End the absence of every radiator in one; the others keep their mode."""
 
     async def async_press(self) -> None:
-        away = [device for device in online_radiators(self.coordinator) if in_absence(device)]
-        if not away:
+        absent = [device for device in online_radiators(self.coordinator) if away(self.hass, device)]
+        if not absent:
             raise translated_error("no_absence", invalid_request=True)
-        await _async_end_absences(self.hass, away)
+        await _async_end_absences(self.hass, absent)
 
 
 class GoodHomeStartLongAbsenceButton(GoodHomeAccountEntity, ButtonEntity):
