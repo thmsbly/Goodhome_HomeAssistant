@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-25
+
 ### Fixed
 - Ending an absence right after starting one (before the cloud reports it, up to 2 minutes) was ignored: `goodhome.end_absence`, a radiator's **End absence** button and **End all absences** now end it. With the blueprints, someone coming home just after everyone left no longer leaves the radiators in eco for hours
 - Picking `default` in the mode selector is confirmed when the radiator goes back to its schedule, instead of a "not confirmed" warning 3 minutes later
